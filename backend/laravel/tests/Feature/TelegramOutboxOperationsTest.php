@@ -122,6 +122,49 @@ class TelegramOutboxOperationsTest extends TestCase
         $this->assertDatabaseCount('telegram_outbox', 2);
     }
 
+    public function test_tenant_admin_cannot_list_or_manually_resend_another_tenants_outbox(): void
+    {
+        [$tenantA, , $outboxA] = $this->createOutboxFixture('unknown');
+        [$tenantB, , $outboxB] = $this->createOutboxFixture('unknown');
+        $adminId = DB::table('admin_users')->insertGetId([
+            'tenant_id' => $tenantA,
+            'name' => 'Tenant Outbox Admin',
+            'email' => 'tenant-outbox-'.bin2hex(random_bytes(4)).'@example.test',
+            'password' => Hash::make('a-long-test-password'),
+            'is_super_admin' => false,
+            'is_active' => true,
+            'mfa_enabled' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $roleId = (int) DB::table('admin_roles')
+            ->whereNull('tenant_id')
+            ->where('code', 'tenant-admin')
+            ->value('id');
+        DB::table('admin_user_roles')->insert([
+            'admin_user_id' => $adminId,
+            'role_id' => $roleId,
+            'tenant_id' => $tenantA,
+        ]);
+        Sanctum::actingAs(AdminUser::query()->findOrFail($adminId));
+
+        $this->withHeader('X-Tenant-ID', (string) $tenantA)
+            ->getJson('/api/admin/outbox')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $outboxA)
+            ->assertJsonPath('data.data.0.tenant_id', $tenantA);
+
+        $this->withHeader('X-Tenant-ID', (string) $tenantA)
+            ->postJson('/api/admin/outbox/'.$outboxB.'/resend', [
+                'confirmed_not_delivered' => true,
+                'reason' => 'Verified delivery status with the tenant owner and chat history',
+            ])->assertNotFound();
+
+        $this->assertDatabaseCount('telegram_outbox_manual_resends', 0);
+        $this->assertDatabaseHas('telegram_outbox', ['id' => $outboxB, 'status' => 'unknown']);
+    }
+
     private function createOutboxFixture(string $status): array
     {
         $tenantId = DB::table('tenants')->insertGetId([
