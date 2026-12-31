@@ -1,0 +1,76 @@
+# Production deployment (Ubuntu 24.04 + Docker Compose)
+
+## 1. Prepare the server
+
+Use a fresh Ubuntu 24.04 LTS server with at least 2 vCPU, 4 GB RAM and 40 GB SSD for a small pilot. Point a DNS A record (and AAAA if used) for your bot API domain to the server IP. Allow inbound TCP 80/443; restrict SSH to trusted IPs. Install Docker Engine and the Compose plugin from Docker's official Ubuntu repository.
+
+## 2. Get the code
+
+```bash
+git clone --depth 1 --branch bootstrap/minimal https://github.com/jintu2027/airphone.git
+cd airphone
+cp .env.example .env
+```
+
+Edit `.env`. Set DOMAIN to the DNS name and generate three different strong secrets. For example:
+
+```bash
+openssl rand -hex 32
+```
+
+Use separate random values for DB_PASSWORD, DB_ROOT_PASSWORD and APP_ENCRYPTION_KEY. Keep .env private and never commit it.
+
+## 3. Start the stack
+
+```bash
+docker compose config
+docker compose up -d --build
+docker compose ps
+docker compose logs -f --tail=100 api caddy mysql
+```
+
+On first boot MySQL creates the schema from backend/database/schema.sql. The SQL init script runs only when the MySQL data volume is empty. Back up data before changing schema or recreating volumes. Never run `docker compose down -v` on a server with real data.
+
+Caddy automatically obtains and renews HTTPS certificates. The DNS record must already resolve to the server and ports 80/443 must be reachable.
+
+## 4. Provision a Telegram bot
+
+Create a bot with BotFather, then run the provisioning command inside the API container. Replace the sample values; do not paste secrets into source control.
+
+```bash
+docker compose exec -e BOT_TOKEN='YOUR_BOT_TOKEN' -e TENANT_NAME='Pilot tenant' -e WEBHOOK_BASE_URL='https://bot.example.com' api php /var/www/html/bin/provision_bot.php
+```
+
+The command validates the token with Telegram, encrypts it in MySQL, generates a random webhook URL path and Telegram secret header, and calls setWebhook. Keep the printed webhook URL private.
+
+## 5. Add pilot U balance
+
+The initial version has no public deposit/payment flow or tenant admin console. For controlled testing only, an operator can credit an internal U balance using the CLI. This action writes a ledger entry; it is not a payment or cash deposit.
+
+```bash
+docker compose exec api php /var/www/html/bin/credit_wallet.php TENANT_ID CHAT_ID TELEGRAM_USER_ID 100.0000 "pilot test allocation"
+```
+
+Obtain numeric Telegram chat and user IDs from a bot update/logging workflow. Do not use this operator command as a public funding endpoint.
+
+## 6. Verify
+
+```bash
+curl -fsS https://bot.example.com/health/live
+curl -fsS https://bot.example.com/health/ready
+docker compose logs --tail=100 api
+```
+
+In the Telegram group, use `/start`, `/balance`, and `/redpacket 10 5`. Users claim through the inline button. The sender cannot claim their own packet; each Telegram user can claim once per packet.
+
+## 7. Backups and operations
+
+- Back up MySQL daily and copy encrypted backups off-server; test restoration before production.
+- Protect .env and APP_ENCRYPTION_KEY separately. Losing APP_ENCRYPTION_KEY makes stored bot tokens undecryptable.
+- Monitor Caddy, API and MySQL logs. Configure host-level security updates and firewall.
+- Do not expose MySQL or Redis ports publicly. The Compose stack intentionally keeps them on the private Docker network.
+- Before production money-like use, complete automated concurrency tests, independent security review, reconciliation, expiry/refund flows, admin audit and a tested restore procedure.
+
+## Current limitations — not production-complete
+
+This is an initial deployable pilot slice, not the full requested multi-tenant SaaS product. It currently lacks tenant/admin web UI, member/group authorization workflow, payment/top-up integration, SaaS billing, automatic packets, packet expiry/refund, comprehensive audit/MFA, queue workers, rate limits, alerting, automated integration tests and production backup automation. The U ledger is internal accounting only; it is not USDT, not redeemable and not withdrawable. Do not use it to custody or transfer real funds.
