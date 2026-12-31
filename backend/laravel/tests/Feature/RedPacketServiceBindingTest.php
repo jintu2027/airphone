@@ -1,10 +1,10 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Airphone\\RedPacketService;
-use Illuminate\\Support\\Facades\\DB;
-use Tests\\TestCase;
+use Airphone\RedPacketService;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
 
 class RedPacketServiceBindingTest extends TestCase
 {
@@ -16,9 +16,9 @@ class RedPacketServiceBindingTest extends TestCase
         $this->assertSame(DB::connection()->getPdo(), $this->readServicePdo($service));
     }
 
-    private function readServicePdo(RedPacketService $service): \\PDO
+    private function readServicePdo(RedPacketService $service): \PDO
     {
-        $property = new \\ReflectionProperty($service, 'db');
+        $property = new \ReflectionProperty($service, 'db');
         return $property->getValue($service);
     }
 }
