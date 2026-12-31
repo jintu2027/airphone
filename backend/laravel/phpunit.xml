@@ -13,6 +13,7 @@
         <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
         <env name="APP_ENCRYPTION_KEY" value="ci-bot-token-key"/>
         <env name="APP_URL" value="https://bot.example.test"/>
+        <env name="ADMIN_MFA_REQUIRED" value="false"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="CACHE_STORE" value="array"/>
