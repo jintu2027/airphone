@@ -8,6 +8,7 @@ import {
   Fold,
   Lock,
   OfficeBuilding,
+  UserFilled,
 } from '@element-plus/icons-vue'
 import 'element-plus/dist/index.css'
 import './styles.css'
@@ -22,4 +23,5 @@ app.component('Expand', Expand)
 app.component('Fold', Fold)
 app.component('Lock', Lock)
 app.component('OfficeBuilding', OfficeBuilding)
+app.component('UserFilled', UserFilled)
 app.mount('#app')
