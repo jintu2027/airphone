@@ -52,7 +52,7 @@ jobs:
       - name: Run Laravel feature tests
         run: vendor/bin/phpunit
       - name: Build Laravel production image
-        run: docker build -t airphone-laravel:ci .
+        run: docker build -f backend/laravel/Dockerfile -t airphone-laravel:ci .
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -68,3 +68,16 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Type-check and build admin console
         run: npm run build
+
+  compose-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        env:
+          DB_PASSWORD: ci-db-password
+          DB_ROOT_PASSWORD: ci-root-password
+          APP_ENCRYPTION_KEY: ci-encryption-key
+          LARAVEL_APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DOMAIN: example.test
+        run: docker compose --profile laravel config --quiet
