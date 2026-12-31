@@ -160,6 +160,9 @@ final class StripePaymentService
                     if (!$order || $order->provider !== 'stripe') {
                         throw new RuntimeException('Stripe Checkout Session references an unknown payment order.');
                     }
+                    if (!empty($order->provider_reference) && $order->provider_reference !== (string) ($session['id'] ?? '')) {
+                        throw new RuntimeException('Stripe Checkout Session ID does not match the payment order.');
+                    }
 
                     $expectedCents = (int) bcmul((string) $order->amount, '100', 0);
                     if (($session['mode'] ?? '') !== 'payment'
