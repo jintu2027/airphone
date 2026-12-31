@@ -41,6 +41,9 @@ final class TelegramWebhookController extends Controller
             // Usage accounting is deliberately best-effort: a billing outage or
             // insufficient service balance must never block packet claims/refunds.
             try {
+                $updateType = isset($payload['callback_query']) ? 'callback_query'
+                    : (isset($payload['chat_member']) ? 'chat_member'
+                        : (isset($payload['my_chat_member']) ? 'my_chat_member' : 'message'));
                 app(TenantServiceCreditService::class)->recordUsage(
                     (int) $bot['tenant_id'],
                     'telegram_update',
@@ -48,7 +51,7 @@ final class TelegramWebhookController extends Controller
                     'telegram-update:'.$bot['id'].':'.$payload['update_id'],
                     'telegram_update',
                     (string) $payload['update_id'],
-                    ['bot_id' => (int) $bot['id'], 'update_type' => isset($payload['callback_query']) ? 'callback_query' : 'message'],
+                    ['bot_id' => (int) $bot['id'], 'update_type' => $updateType],
                 );
             } catch (Throwable $billingException) {
                 report($billingException);
