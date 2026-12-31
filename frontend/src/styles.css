@@ -76,3 +76,6 @@ h1 { margin: 0; color: #172235; font-size: 25px; font-weight: 700; }
 
 .full-width { width: 100%; }
 .muted { color: #a1aab7; }
+
+.heading-actions { display: flex; align-items: center; gap: 10px; }
+.cell-title { color: #26364f; font-weight: 600; }
