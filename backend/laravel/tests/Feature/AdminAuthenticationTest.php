@@ -118,6 +118,32 @@ class AdminAuthenticationTest extends TestCase
             ->assertForbidden();
     }
 
+
+    public function test_admin_without_mfa_is_limited_to_enrollment_until_mfa_is_enabled(): void
+    {
+        config(['app.admin_mfa_required' => true]);
+
+        $user = AdminUser::query()->create([
+            'name' => 'MFA Enrollment Admin',
+            'email' => 'enroll@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+            'mfa_enabled' => false,
+        ]);
+        $token = $user->createToken('mfa-enrollment-test')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/admin/tenants')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'MFA_ENROLLMENT_REQUIRED');
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/admin/auth/mfa/setup', ['current_password' => 'a-very-long-test-password'])
+            ->assertOk()
+            ->assertJsonStructure(['secret', 'otpauth_uri']);
+    }
+
     public function test_tenant_admin_cannot_access_a_different_tenant_scope(): void
     {
         $tenant = Tenant::query()->create([
