@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+const route = useRoute()
+const router = useRouter()
+const collapsed = ref(false)
+const menu = [
+  { path: '/dashboard', label: '总览', icon: 'DataLine' },
+  { path: '/tenants', label: '租户管理', icon: 'OfficeBuilding' },
+  { path: '/bots', label: 'Telegram Bot', icon: 'ChatDotRound' },
+]
+</script>
+
+<template>
+  <el-container class="app-shell">
+    <el-aside :width="collapsed ? '76px' : '236px'" class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">A</div>
+        <span v-if="!collapsed">AIRPHONE</span>
+      </div>
+      <div class="nav-caption" v-if="!collapsed">平台管理</div>
+      <el-menu :default-active="route.path" :collapse="collapsed" class="side-menu" router>
+        <el-menu-item v-for="item in menu" :key="item.path" :index="item.path">
+          <el-icon>
+            <DataLine v-if="item.icon === 'DataLine'" />
+            <OfficeBuilding v-else-if="item.icon === 'OfficeBuilding'" />
+            <ChatDotRound v-else />
+          </el-icon>
+          <template #title>{{ item.label }}</template>
+        </el-menu-item>
+      </el-menu>
+      <div class="sidebar-footer" v-if="!collapsed">
+        <span class="status-dot"></span>
+        <span>开发预览环境</span>
+      </div>
+    </el-aside>
+    <el-container>
+      <el-header class="topbar">
+        <div class="topbar-left">
+          <el-button text circle @click="collapsed = !collapsed">
+            <el-icon><Fold v-if="!collapsed" /><Expand v-else /></el-icon>
+          </el-button>
+          <span class="breadcrumb">平台控制台 <span>/</span> {{ menu.find(x => x.path === route.path)?.label || '页面' }}</span>
+        </div>
+        <div class="topbar-right">
+          <el-tag type="warning" effect="plain">Preview</el-tag>
+          <el-avatar :size="30">A</el-avatar>
+        </div>
+      </el-header>
+      <el-main class="main-content">
+        <router-view />
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
