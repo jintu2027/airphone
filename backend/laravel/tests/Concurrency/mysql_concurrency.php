@@ -148,6 +148,9 @@ foreach ($claimerIds as $claimerId) {
         'updated_at' => now(),
     ]);
 }
+// Never fork with a live PDO socket: children must establish independent MySQL connections.
+unset($redPackets, $pdo);
+DB::purge();
 $claimResults = race(array_map(
     static fn (string $claimerId): Closure => static function () use ($tenantId, $packetId, $chatId, $claimerId): string {
         $service = new RedPacketService(freshPdo());
@@ -170,6 +173,9 @@ $auto = new AutoRedPacketService($pdo, $redPackets);
 $auto->authorize($tenantId, $chatId, $ownerId, '5.0000', '5.0000', '5.0000', 'UTC');
 $scheduleId = $auto->schedule($tenantId, $chatId, $ownerId, '5.0000', 1, 5, 1);
 DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update(['next_run_at' => now()->subMinute()]);
+// Close the parent connection before forking; each worker reconnects independently.
+unset($auto, $redPackets, $pdo);
+DB::purge();
 $budgetResults = race([
     static function () use ($tenantId): int {
         $pdo = freshPdo();
@@ -233,6 +239,8 @@ $makePayload = static function (string $eventId) use ($orderId, $tenantId, $orde
     ], JSON_THROW_ON_ERROR);
 };
 $payloads = [$makePayload('evt_concurrency_a_'.$tenantId), $makePayload('evt_concurrency_b_'.$tenantId)];
+// Keep no inherited PDO connection open across the fork boundary.
+DB::purge();
 $stripeResults = race(array_map(
     static fn (string $payload): Closure => static function () use ($payload): string {
         freshPdo();
