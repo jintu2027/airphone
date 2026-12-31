@@ -57,10 +57,10 @@ final class RedPacketService {
     public function claim(int $tenantId, int $packetId, string $chatId, string $claimerId): string {
         $this->db->beginTransaction();
         try {
-            $q=$this->db->prepare('SELECT * FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=? FOR UPDATE');
+            $q=$this->db->prepare('SELECT *, (expires_at<=UTC_TIMESTAMP()) AS is_expired FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=? FOR UPDATE');
             $q->execute([$packetId,$tenantId,$chatId]); $p=$q->fetch();
             if (!$p || $p['status']!=='active' || (int)$p['remaining_count']<1) throw new RuntimeException('红包已结束');
-            if (strtotime((string)$p['expires_at']) <= time()) {
+            if ((int)$p['is_expired'] === 1) {
                 $this->refundPacket($p);
                 $this->db->commit();
                 throw new RuntimeException('红包已过期，未领取金额已退回');
@@ -100,7 +100,7 @@ final class RedPacketService {
             foreach ($packets as $packet) $this->refundPacket($packet);
             $this->db->commit();
             return count($packets);
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
