@@ -54,14 +54,14 @@ Last updated: 2026-12-31
 
 - [x] HttpOnly encrypted admin cookie, strict Origin validation for unsafe requests and Bearer disabled by default outside tests (see docs/ADMIN_AUTH.md)
 - [x] Enforce mandatory MFA enrollment for all privileged accounts (ADMIN_MFA_REQUIRED=true by default; enrollment-only API scope until TOTP is confirmed)
-- [x] Audited tenant suspension/restore and configurable resource quotas (Bots, active groups, tenant admins and active/paused automatic schedules); full admin activity history across all operations is still required
+- [x] Platform admin activity-history API/UI with filters and audit-chain verification for high-risk mutations (auth/MFA, tenants/quotas, admins/roles, Bots/groups, plans/subscriptions, top-ups, usage retries and ledger adjustments); [ ] extend coverage to every privileged operation and offsite immutable retention
 - [ ] Telegram moderation actions (ban/restrict/promote) and full existing-member roster backfill
 - [ ] Live Stripe test account/webhook acceptance, payment refunds/disputes and external settlement reconciliation
 - [x] Reconciliation discrepancy repair requests with evidence reference, two-person approval, non-negative balance checks and ledger-backed adjustments (see ADJUSTMENT_AUDIT.md)
 - [x] Admin ledger-adjustment dual control and hash-chain tamper detection; [ ] immutable/offsite-anchored audit retention and payment refund/dispute workflow
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
 - [x] Telegram slash-command rate limit: default 10 per minute per Bot/chat/user, atomic persistent counter and SQLite/MySQL support (see TELEGRAM_ABUSE_CONTROLS.md); callback claims are deliberately excluded to preserve claim fairness
-- [ ] Callback-query flood monitoring, tenant-level quotas/suspension and edge-level request/connection limits
+- [ ] Callback-query flood monitoring and edge-level request/connection limits
 - [x] MySQL 8.4 feature/integration suite plus independent multi-process acceptance (current test counts are reported by CI)
 - [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
 - [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
@@ -85,12 +85,12 @@ Last updated: 2026-12-31
 Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication, Origin validation, tenant lifecycle and quota enforcement are covered by the SQLite/Laravel and MySQL 8.4 feature suites.
 
 
-Full GitHub Actions run 52956567170 (https://github.com/jintu2027/airphone/actions/runs/52956567170) passed all six jobs on commit 1ff11cd0e50e8d63a35cb1f71077a1bdcc47c610: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three independent multi-process concurrency acceptance scenarios.
+Full GitHub Actions run 52957987422 (https://github.com/jintu2027/airphone/actions/runs/52957987422) passed all six jobs on commit c4e409ec805584fd75fd420bac1bf775dcfb7c88: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three independent multi-process concurrency acceptance scenarios.
 
-Both SQLite/Laravel and MySQL 8.4 suites passed 61 tests and 374 assertions. MySQL multi-process acceptance passed for final-packet claim races, automatic schedule budget races and distinct Stripe webhook event replay races.
+Both SQLite/Laravel and MySQL 8.4 suites passed 63 tests and 388 assertions. MySQL multi-process acceptance passed for final-packet claim races, automatic schedule budget races and distinct Stripe webhook event replay races.
 
-Telegram slash-command throttling is configured at 10 commands per minute by default per Bot/chat/user; callback claims remain excluded to preserve fairness. Tenant suspension and restoration are audited; suspended tenants cannot create new packets, bind new groups or create/resume automatic schedules, while existing claims and owner refunds remain available. Existing automatic schedules are skipped during suspension and continue after restoration.
+Telegram slash-command throttling is configured at 10 commands per minute by default per Bot/chat/user; callback claims remain excluded to preserve fairness. Tenant suspension/restoration and configurable quotas are audited; suspended tenants cannot create new packets, bind new groups or create/resume automatic schedules, while existing claims and owner refunds remain available. Existing automatic schedules are skipped during suspension and continue after restoration.
 
-Tenant resource quotas are configurable by platform administrators. Limits cover total Bot records, active groups, tenant admin accounts and active/paused automatic schedules. Quota changes are audited, and resource creation serializes on the tenant row to prevent concurrent quota overruns. All quotas default to unlimited until explicitly assigned; group-member counts, API volume and storage are not yet quota-metered.
+Tenant resource quotas cover total Bot records, active groups, tenant admin accounts and active/paused automatic schedules. Quota changes are audited, and resource creation serializes on the tenant row to prevent concurrent quota overruns. All quotas default to unlimited until explicitly assigned; group-member counts, API volume and storage are not yet quota-metered.
 
-The audit-chain tamper test changes a deterministic event field; audit verification detects the altered event in the passing MySQL suite. The chain remains tamper-evident rather than immutable against a privileged database administrator; independent offsite/WORM checkpoints and restricted DB permissions remain production requirements.
+The platform audit history now has a super-admin API and console view with tenant/actor/action filters, event details and hash-chain verification. High-risk mutation instrumentation covers authentication/MFA, tenants/quotas, admins/roles, Bots/groups, plans/subscriptions, top-ups, usage retries and ledger adjustments. It does not yet record every read-only or background action. The audit chain is tamper-evident, not immutable against a privileged database administrator; independent offsite/WORM checkpoints and restricted DB permissions remain production requirements.
