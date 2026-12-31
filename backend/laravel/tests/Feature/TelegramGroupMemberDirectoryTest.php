@@ -79,6 +79,6 @@ class TelegramGroupMemberDirectoryTest extends TestCase
             ->assertJsonPath('group.title', 'Member Directory Group')
             ->assertJsonPath('data.data.0.telegram_user_id', '20001')
             ->assertJsonPath('data.total', 1)
-            ->assertJsonPath('directory_note', '此列表仅包含机器人在群消息或按钮交互中观察到的用户，不代表 Telegram 实时完整成员名单。');
+            ->assertJsonPath('directory_note', '此目录结合群消息观察和 Telegram chat_member 更新；只有机器人具备管理员权限并订阅成员更新时，成员状态和管理员身份才会被验证。');
     }
 }
