@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\TelegramBotController;
+use App\Http\Controllers\Api\TelegramGroupController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -35,4 +36,6 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/bots', [TelegramBotController::class, 'index'])->middleware('permission:bots.view');
     Route::post('/bots', [TelegramBotController::class, 'store'])->middleware('permission:bots.manage');
     Route::post('/bots/{botId}/disable', [TelegramBotController::class, 'disable'])->middleware('permission:bots.manage');
+    Route::get('/groups', [TelegramGroupController::class, 'index'])->middleware('permission:groups.view');
+    Route::patch('/groups/{groupId}/status', [TelegramGroupController::class, 'updateStatus'])->middleware('permission:groups.manage');
 });
