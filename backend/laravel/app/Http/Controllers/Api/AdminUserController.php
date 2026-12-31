@@ -108,21 +108,27 @@ final class AdminUserController extends Controller
 
         abort_if((int) $request->user()->id === $adminId, 422, '不能停用当前登录账号。');
         $tenantId = $this->tenantId($request);
-        $target = DB::table('admin_users')
-            ->where('id', $adminId)
-            ->where('tenant_id', $tenantId)
-            ->where('is_super_admin', false)
-            ->first();
-        abort_unless($target, 404, '管理员不存在。');
+        DB::transaction(function () use ($adminId, $tenantId, $request): void {
+            $target = DB::table('admin_users')
+                ->where('id', $adminId)
+                ->where('tenant_id', $tenantId)
+                ->where('is_super_admin', false)
+                ->lockForUpdate()
+                ->first();
+            abort_unless($target, 404, '管理员不存在。');
 
-        DB::table('admin_users')->where('id', $adminId)->update([
-            'is_active' => (bool) $request->boolean('is_active'),
-            'updated_at' => now(),
-        ]);
+            DB::table('admin_users')->where('id', $adminId)->update([
+                'is_active' => (bool) $request->boolean('is_active'),
+                'updated_at' => now(),
+            ]);
 
-        if (!$request->boolean('is_active')) {
-            DB::table('personal_access_tokens')->where('tokenable_type', 'App\\Models\\AdminUser')->where('tokenable_id', $adminId)->delete();
-        }
+            if (!$request->boolean('is_active')) {
+                DB::table('personal_access_tokens')
+                    ->where('tokenable_type', `App\\Models\\AdminUser`)
+                    ->where('tokenable_id', $adminId)
+                    ->delete();
+            }
+        });
 
         return response()->json(['message' => $request->boolean('is_active') ? '管理员已启用。' : '管理员已停用，现有登录令牌已撤销。']);
     }
