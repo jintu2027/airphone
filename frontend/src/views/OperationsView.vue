@@ -12,7 +12,7 @@ interface CheckSummary {
 interface ReconciliationReport {
   status: 'clean' | 'attention'
   generated_at: string
-  limit_per_check: number
+  batch_size: number
   discrepancy_count: number
   alert_count: number
   checks: Record<string, CheckSummary>
@@ -116,8 +116,8 @@ onMounted(async () => {
         <div class="muted">Webhook、Outbox 与自动任务</div>
       </el-card>
       <el-card shadow="never">
-        <div class="muted">每项扫描上限</div>
-        <div class="billing-stat">{{ report.limit_per_check }}</div>
+        <div class="muted">每批扫描记录数</div>
+        <div class="billing-stat">{{ report.batch_size }}</div>
         <div class="muted">可通过 API 调整扫描范围</div>
       </el-card>
     </div>
