@@ -18,6 +18,7 @@ const allMenu = [
   { path: '/operations', label: '账务对账', icon: 'DataLine', permission: 'super-admin' },
   { path: '/operations/adjustments', label: '账务调整审批', icon: 'Money', permission: 'super-admin' },
   { path: '/operations/audit', label: '管理员操作审计', icon: 'Document', permission: 'super-admin' },
+  { path: '/operations/outbox', label: 'Outbox 异常处理', icon: 'ChatDotRound', permission: 'groups.view' },
   { path: '/security', label: '账户安全', icon: 'Lock', permission: '' },
 ]
 const menu = computed(() => allMenu.filter((item) => {
