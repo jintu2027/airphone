@@ -11,6 +11,7 @@ const allMenu = [
   { path: '/dashboard', label: '总览', icon: 'DataLine', permission: 'dashboard.view' },
   { path: '/tenants', label: '租户管理', icon: 'OfficeBuilding', permission: 'tenants.view' },
   { path: '/bots', label: 'Telegram Bot', icon: 'ChatDotRound', permission: 'bots.view' },
+  { path: '/groups', label: '群组管理', icon: 'UserFilled', permission: 'groups.view' },
   { path: '/security', label: '账户安全', icon: 'Lock', permission: '' },
 ]
 const menu = computed(() => allMenu.filter((item) => {
@@ -51,6 +52,7 @@ async function logout(): Promise<void> {
             <DataLine v-if="item.icon === 'DataLine'" />
             <OfficeBuilding v-else-if="item.icon === 'OfficeBuilding'" />
             <ChatDotRound v-else-if="item.icon === 'ChatDotRound'" />
+            <UserFilled v-else-if="item.icon === 'UserFilled'" />
             <Lock v-else />
           </el-icon>
           <template #title>{{ item.label }}</template>
