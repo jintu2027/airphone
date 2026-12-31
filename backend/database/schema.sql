@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS red_packets (
  remaining_count INT UNSIGNED NOT NULL,
  status ENUM('active','completed','expired','cancelled') NOT NULL,
  idempotency_key VARCHAR(160) NULL,
+ expires_at DATETIME NOT NULL,
  created_at DATETIME NOT NULL,
  updated_at DATETIME NULL,
  UNIQUE KEY uq_packet_idempotency(tenant_id,idempotency_key),
