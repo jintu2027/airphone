@@ -8,7 +8,9 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('airphone_admin_token')
+  const tenantId = sessionStorage.getItem('airphone_admin_tenant')
   if (token) config.headers.Authorization = `Bearer ${token}`
+  if (tenantId) config.headers['X-Tenant-ID'] = tenantId
   return config
 })
 
@@ -18,6 +20,7 @@ api.interceptors.response.use(
     const status = (error as { response?: { status?: number } }).response?.status
     if (status === 401 && typeof window !== 'undefined') {
       sessionStorage.removeItem('airphone_admin_token')
+      sessionStorage.removeItem('airphone_admin_tenant')
       if (window.location.pathname !== '/login') window.location.assign('/login')
     }
     return Promise.reject(error)
