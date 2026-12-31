@@ -21,7 +21,7 @@ Last updated: 2026-12-31
 
 ### Platform identity and administration
 - [x] Laravel 12 application, internal Docker preview and production image build
-- [x] Sanctum administrator login/logout/profile with 8-hour token expiry
+- [x] Sanctum administrator login/logout/profile via encrypted HttpOnly cookie (8-hour token expiry), admin Origin checks and production Bearer-token opt-in
 - [x] Login and MFA challenge rate limits
 - [x] TOTP MFA setup/confirm/disable, encrypted secret storage and one-time hashed recovery codes
 - [x] CLI-only administrator provisioning; no public registration endpoint
@@ -52,7 +52,7 @@ Last updated: 2026-12-31
 
 ## Still required before complete SaaS / production
 
-- [ ] Production-grade HttpOnly cookie/session auth or equivalent XSS-resistant token handling
+- [x] HttpOnly encrypted admin cookie, strict Origin validation for unsafe requests and Bearer disabled by default outside tests (see docs/ADMIN_AUTH.md)
 - [ ] Enforce mandatory MFA enrollment for all privileged accounts
 - [ ] Tenant suspension/restore and quotas; ledger-adjustment audit events are implemented, but a full admin activity history is still required
 - [ ] Telegram moderation actions (ban/restrict/promote) and full existing-member roster backfill
@@ -61,7 +61,7 @@ Last updated: 2026-12-31
 - [x] Admin ledger-adjustment dual control and hash-chain tamper detection; [ ] immutable/offsite-anchored audit retention and payment refund/dispute workflow
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
 - [ ] Rate limits and abuse controls for Telegram user commands and callbacks
-- [x] MySQL 8.4 integration test suite (32 tests, 178 assertions)
+- [x] MySQL 8.4 feature/integration suite plus independent multi-process acceptance (current test counts are reported by CI)
 - [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
 - [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
 - [ ] Encrypted offsite backups, restore test, retention policy and point-in-time recovery
@@ -81,7 +81,7 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. The latest dual-control endpoint and MySQL tamper test are being validated in CI before concurrency work is marked complete.
+Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication and Origin validation have passed the SQLite/Laravel feature suite and MySQL 8.4 feature suite; the final logout-revocation test is being added to CI.
 
 
 Full GitHub Actions run 52949183547 (https://github.com/jintu2027/airphone/actions/runs/52949183547) passed all six jobs on commit e52c99a51004cfc21c17af17a04bf83b1e799eaf: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three multi-process concurrency acceptance scenarios.

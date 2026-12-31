@@ -77,6 +77,41 @@ class AdminAuthenticationTest extends TestCase
     }
 
 
+
+    public function test_logout_revokes_the_cookie_token_and_expires_the_cookie(): void
+    {
+        AdminUser::query()->create([
+            'name' => 'Logout Admin',
+            'email' => 'logout@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+        ]);
+
+        $login = $this->postJson('/api/admin/auth/login', [
+            'email' => 'logout@example.test',
+            'password' => 'a-very-long-test-password',
+        ])->assertOk();
+
+        $cookie = $login->getCookie('airphone_admin_auth', false);
+        $this->assertNotNull($cookie);
+        $plainToken = Crypt::decryptString($cookie->getValue());
+        [$tokenId] = explode('|', $plainToken, 2);
+
+        $logout = $this->withHeader('Cookie', 'airphone_admin_auth='.$cookie->getValue())
+            ->postJson('/api/admin/auth/logout')
+            ->assertOk();
+
+        $clearedCookie = $logout->getCookie('airphone_admin_auth', false);
+        $this->assertNotNull($clearedCookie);
+        $this->assertLessThan(now()->timestamp, $clearedCookie->getExpiresTime());
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => (int) $tokenId]);
+
+        $this->withHeader('Cookie', 'airphone_admin_auth='.$cookie->getValue())
+            ->getJson('/api/admin/auth/me')
+            ->assertUnauthorized();
+    }
+
     public function test_admin_origin_middleware_rejects_untrusted_browser_origins(): void
     {
         $this->withHeader('Origin', 'https://attacker.example.test')
