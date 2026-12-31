@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminRoleController;
 use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TelegramGroupController;
+use App\Http\Controllers\Api\TelegramGroupMemberController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -49,4 +50,5 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::delete('/roles/{roleId}', [AdminRoleController::class, 'destroy'])->middleware('permission:admins.manage');
     Route::get('/groups', [TelegramGroupController::class, 'index'])->middleware('permission:groups.view');
     Route::patch('/groups/{groupId}/status', [TelegramGroupController::class, 'updateStatus'])->middleware('permission:groups.manage');
+    Route::get('/groups/{groupId}/members', [TelegramGroupMemberController::class, 'index'])->middleware('permission:groups.members.view');
 });
