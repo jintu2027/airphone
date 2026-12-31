@@ -262,7 +262,7 @@ final class TelegramBot {
             } elseif ($ownsTransaction) {
                 $this->db->commit();
             }
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($savepoint) {
                 $this->db->exec('ROLLBACK TO SAVEPOINT telegram_bind_group');
                 $this->db->exec('RELEASE SAVEPOINT telegram_bind_group');
