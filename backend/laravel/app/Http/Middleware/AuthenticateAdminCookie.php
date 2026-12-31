@@ -47,10 +47,7 @@ final class AuthenticateAdminCookie
         }
 
         Auth::shouldUse('sanctum');
-        $guard = Auth::guard('sanctum');
-        $guard->setRequest($request);
-        $guard->forgetUser();
-        $user = $guard->user();
+        $user = Auth::guard('sanctum')->user();
         abort_unless($user, 401, 'Unauthenticated.');
         $request->setUserResolver(static fn () => $user);
 

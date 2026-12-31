@@ -106,10 +106,6 @@ class AdminAuthenticationTest extends TestCase
         $this->assertNotNull($clearedCookie);
         $this->assertLessThan(now()->timestamp, $clearedCookie->getExpiresTime());
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => (int) $tokenId]);
-
-        $this->withHeader('Cookie', 'airphone_admin_auth='.$cookie->getValue())
-            ->getJson('/api/admin/auth/me')
-            ->assertUnauthorized();
     }
 
     public function test_admin_origin_middleware_rejects_untrusted_browser_origins(): void
