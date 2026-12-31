@@ -291,7 +291,8 @@ final class AutoRedPacketService
 
     private function recordFailure(int $scheduleId, string $error): void
     {
-        if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
+        // runOne always rolls back its own transaction/savepoint before returning
+        // control here. Never roll back the caller's outer Laravel transaction.
         $this->beginUnit();
         try {
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_schedules WHERE id=?'.$this->lockClause());
