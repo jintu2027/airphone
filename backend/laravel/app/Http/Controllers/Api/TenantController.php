@@ -22,7 +22,7 @@ class TenantController extends Controller
         return response()->json(['data' => $query->paginate(25)]);
     }
 
-    public function updateStatus(Request $request, int $tenantId, \\App\\Services\\LedgerAdjustmentService $audit): JsonResponse
+    public function updateStatus(Request $request, int $tenantId, \App\Services\LedgerAdjustmentService $audit): JsonResponse
     {
         abort_unless($request->user()->is_super_admin, 403, '只有平台超级管理员可以变更租户状态。');
 
