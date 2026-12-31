@@ -41,11 +41,15 @@ class TelegramOutboxOperationsTest extends TestCase
             'bot_id' => $botId,
             'status' => 'pending',
             'method' => 'sendMessage',
-            'payload' => json_encode([
-                'chat_id' => '-10076549001',
-                'text' => 'Original delivery payload',
-            ]),
         ]);
+        $queuedPayload = json_decode(
+            (string) DB::table('telegram_outbox')->where('id', $newOutboxId)->value('payload'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        $this->assertSame('-10076549001', (string) $queuedPayload['chat_id']);
+        $this->assertSame('Original delivery payload', $queuedPayload['text']);
         $this->assertDatabaseHas('telegram_outbox_manual_resends', [
             'tenant_id' => $tenantId,
             'source_outbox_id' => $outboxId,
