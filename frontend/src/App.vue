@@ -58,7 +58,7 @@ async function logout(): Promise<void> {
       <el-header class="topbar">
         <div class="topbar-left">
           <el-button text circle @click="collapsed = !collapsed">
-            <el-icon><DataLine v-if="collapsed" /><Fold v-else /></el-icon>
+            <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
           </el-button>
           <span class="breadcrumb">平台控制台 <span>/</span> {{ menu.find(x => x.path === route.path)?.label || '页面' }}</span>
         </div>
