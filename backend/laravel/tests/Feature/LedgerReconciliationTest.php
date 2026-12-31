@@ -78,6 +78,69 @@ class LedgerReconciliationTest extends TestCase
         $this->assertSame(1, $report['checks']['service_wallets']['discrepancies']);
     }
 
+
+    public function test_reconciliation_detects_paid_topup_amount_mismatch_and_orphaned_topup_ledger(): void
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Payment Reconciliation Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $walletId = DB::table('tenant_service_wallets')->insertGetId([
+            'tenant_id' => $tenantId,
+            'currency' => 'USD',
+            'balance' => '12.0000',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orderId = DB::table('payment_orders')->insertGetId([
+            'tenant_id' => $tenantId,
+            'order_number' => 'reconcile-paid-order-1',
+            'amount' => '10.0000',
+            'currency' => 'USD',
+            'provider' => 'stripe',
+            'provider_reference' => 'cs_reconcile_1',
+            'status' => 'paid',
+            'idempotency_key' => 'reconcile-payment-1',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('tenant_service_ledger_entries')->insert([
+            [
+                'tenant_id' => $tenantId,
+                'wallet_id' => $walletId,
+                'entry_type' => 'topup',
+                'amount_delta' => '9.0000',
+                'balance_after' => '9.0000',
+                'reference_type' => 'payment_order',
+                'reference_id' => (string) $orderId,
+                'idempotency_key' => 'payment-order:'.$orderId,
+                'description' => 'Deliberately mismatched payment ledger for reconciliation test',
+                'created_at' => now(),
+            ],
+            [
+                'tenant_id' => $tenantId,
+                'wallet_id' => $walletId,
+                'entry_type' => 'topup',
+                'amount_delta' => '3.0000',
+                'balance_after' => '12.0000',
+                'reference_type' => 'payment_order',
+                'reference_id' => '99999999',
+                'idempotency_key' => 'orphan-payment-order:99999999',
+                'description' => 'Deliberately orphaned top-up ledger for reconciliation test',
+                'created_at' => now(),
+            ],
+        ]);
+
+        $report = app(LedgerReconciliationService::class)->run(100);
+
+        $this->assertSame(1, $report['checks']['paid_topup_amount_mismatch']['discrepancies']);
+        $this->assertSame(1, $report['checks']['orphaned_topup_ledger_entries']['discrepancies']);
+        $this->assertSame(0, $report['checks']['service_wallets']['discrepancies']);
+        $this->assertSame('attention', $report['status']);
+    }
+
     public function test_reconciliation_api_is_restricted_to_platform_super_admin(): void
     {
         $this->getJson('/api/admin/operations/reconciliation')->assertUnauthorized();
