@@ -202,6 +202,50 @@ class TelegramWebhookTest extends TestCase
         ]);
     }
 
+    public function test_command_messages_are_rate_limited_per_bot_chat_and_telegram_user(): void
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Command Rate Limit Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $pathSecret = str_repeat('f', 48);
+        $headerSecret = str_repeat('g', 48);
+        $botId = DB::table('telegram_bots')->insertGetId([
+            'tenant_id' => $tenantId,
+            'bot_username' => 'command_rate_limit_bot',
+            'bot_token_encrypted' => 'not-used-by-outbox',
+            'webhook_path_secret' => $pathSecret,
+            'webhook_secret_hash' => hash('sha256', $headerSecret),
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+
+        for ($updateId = 1; $updateId <= 12; $updateId++) {
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $headerSecret)
+                ->postJson('/api/telegram/webhook/'.$pathSecret, [
+                    'update_id' => 990000 + $updateId,
+                    'message' => [
+                        'chat' => ['id' => -1007654321, 'type' => 'private'],
+                        'from' => ['id' => 7654321],
+                        'text' => '/start',
+                    ],
+                ])
+                ->assertOk()
+                ->assertJsonPath('ok', true);
+        }
+
+        $this->assertDatabaseCount('telegram_updates', 12);
+        $this->assertDatabaseHas('telegram_command_rate_limits', [
+            'bot_id' => $botId,
+            'chat_id' => '-1007654321',
+            'telegram_user_id' => '7654321',
+            'hit_count' => 12,
+        ]);
+        $this->assertSame(10, DB::table('telegram_outbox')->where('bot_id', $botId)->count());
+        $this->assertSame(12, DB::table('telegram_updates')->where('bot_id', $botId)->where('status', 'processed')->count());
+    }
+
     public function test_webhook_rejects_an_invalid_secret_header(): void
     {
         $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'wrong-secret')
