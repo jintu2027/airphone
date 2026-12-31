@@ -117,7 +117,7 @@ final class RedPacketService {
             $this->refundPacket($packet,$finalStatus);
             $this->db->commit();
             return $refund;
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
@@ -147,7 +147,8 @@ final class RedPacketService {
             $decimal=$this->decimal($remaining);
             $q->execute([$decimal,$decimal,$owner['id'],$decimal]);
             if ($q->rowCount() !== 1) throw new RuntimeException('红包退款失败：发起人冻结余额不足，需人工对账');
-            $this->ledger((int)$packet['tenant_id'],(int)$owner['id'],'redpacket_expire_refund',$remaining,-$remaining,'redpacket',(int)$packet['id'],($finalStatus==='cancelled'?'cancel:':'expire:').(int)$packet['id']);
+            $entryType=$finalStatus==='cancelled'?'redpacket_cancel_refund':'redpacket_expire_refund';
+            $this->ledger((int)$packet['tenant_id'],(int)$owner['id'],$entryType,$remaining,-$remaining,'redpacket',(int)$packet['id'],($finalStatus==='cancelled'?'cancel:':'expire:').(int)$packet['id']);
         }
         $q=$this->db->prepare("UPDATE red_packets SET remaining_amount='0.0000',remaining_count=0,status=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='active'");
         $q->execute([$finalStatus,(int)$packet['id']]);
