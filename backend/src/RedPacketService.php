@@ -28,10 +28,11 @@ final class RedPacketService {
         $parts[] = $remaining;
         return $parts;
     }
-    public function create(int $tenantId, string $chatId, string $telegramUserId, string $amount, int $count, ?string $idempotencyKey = null): int {
+    public function create(int $tenantId, string $chatId, string $telegramUserId, string $amount, int $count, ?string $idempotencyKey = null, int $ttlMinutes = 1440): int {
         $total = $this->units($amount);
         if ($total < 1) throw new RuntimeException('金额必须大于0');
         if ($count < 1 || $count > 100 || $total < $count) throw new RuntimeException('份数必须为1至100，且每份至少0.0001 U');
+        if ($ttlMinutes < 1 || $ttlMinutes > 10080) throw new RuntimeException('红包有效期必须为1至10080分钟');
         $this->db->beginTransaction();
         try {
             if ($idempotencyKey !== null) {
@@ -43,8 +44,8 @@ final class RedPacketService {
             $q=$this->db->prepare('SELECT id, available FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=? FOR UPDATE');
             $q->execute([$tenantId,$chatId,$telegramUserId]); $wallet=$q->fetch();
             if (!$wallet || $this->units((string)$wallet['available']) < $total) throw new RuntimeException('U余额不足');
-            $q=$this->db->prepare("INSERT INTO red_packets (tenant_id,chat_id,owner_telegram_user_id,total_amount,remaining_amount,total_count,remaining_count,status,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,'active',?,UTC_TIMESTAMP())");
-            $q->execute([$tenantId,$chatId,$telegramUserId,$this->decimal($total),$this->decimal($total),$count,$count,$idempotencyKey]);
+            $q=$this->db->prepare("INSERT INTO red_packets (tenant_id,chat_id,owner_telegram_user_id,total_amount,remaining_amount,total_count,remaining_count,status,idempotency_key,expires_at,created_at) VALUES (?,?,?,?,?,?,?,'active',?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE),UTC_TIMESTAMP())");
+            $q->execute([$tenantId,$chatId,$telegramUserId,$this->decimal($total),$this->decimal($total),$count,$count,$idempotencyKey,$ttlMinutes]);
             $packetId=(int)$this->db->lastInsertId();
             $q=$this->db->prepare('UPDATE user_wallets SET available=available-?, frozen=frozen+?, updated_at=UTC_TIMESTAMP() WHERE id=?');
             $q->execute([$this->decimal($total),$this->decimal($total),$wallet['id']]);
@@ -59,6 +60,11 @@ final class RedPacketService {
             $q=$this->db->prepare('SELECT * FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=? FOR UPDATE');
             $q->execute([$packetId,$tenantId,$chatId]); $p=$q->fetch();
             if (!$p || $p['status']!=='active' || (int)$p['remaining_count']<1) throw new RuntimeException('红包已结束');
+            if (strtotime((string)$p['expires_at']) <= time()) {
+                $this->refundPacket($p);
+                $this->db->commit();
+                throw new RuntimeException('红包已过期，未领取金额已退回');
+            }
             if ($p['owner_telegram_user_id']===$claimerId) throw new RuntimeException('不能领取自己发出的红包');
             $q=$this->db->prepare('SELECT id FROM red_packet_claims WHERE red_packet_id=? AND telegram_user_id=?');
             $q->execute([$packetId,$claimerId]); if($q->fetch()) throw new RuntimeException('你已经领取过这个红包');
@@ -85,6 +91,36 @@ final class RedPacketService {
             return $this->decimal($amount);
         } catch (\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
     }
+    public function expireDue(int $limit = 100): int {
+        $limit=max(1,min(500,$limit));
+        $this->db->beginTransaction();
+        try {
+            $q=$this->db->query("SELECT * FROM red_packets WHERE status='active' AND expires_at<=UTC_TIMESTAMP() ORDER BY expires_at,id LIMIT {$limit} FOR UPDATE SKIP LOCKED");
+            $packets=$q->fetchAll();
+            foreach ($packets as $packet) $this->refundPacket($packet);
+            $this->db->commit();
+            return count($packets);
+        } catch (\\Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Must be called while the packet row is locked in the current transaction. */
+    private function refundPacket(array $packet): void {
+        $remaining=$this->units((string)$packet['remaining_amount']);
+        $owner=$this->wallet((int)$packet['tenant_id'],(string)$packet['chat_id'],(string)$packet['owner_telegram_user_id'],true);
+        if ($remaining > 0) {
+            $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,frozen=frozen-?,updated_at=UTC_TIMESTAMP() WHERE id=? AND frozen>=?');
+            $decimal=$this->decimal($remaining);
+            $q->execute([$decimal,$decimal,$owner['id'],$decimal]);
+            if ($q->rowCount() !== 1) throw new RuntimeException('红包退款失败：发起人冻结余额不足，需人工对账');
+            $this->ledger((int)$packet['tenant_id'],(int)$owner['id'],'redpacket_expire_refund',$remaining,-$remaining,'redpacket',(int)$packet['id'],'expire:'.(int)$packet['id']);
+        }
+        $q=$this->db->prepare("UPDATE red_packets SET remaining_amount='0.0000',remaining_count=0,status='expired',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='active'");
+        $q->execute([(int)$packet['id']]);
+    }
+
     private function wallet(int $tenantId,string $chatId,string $userId,bool $lock): array {
         $q=$this->db->prepare('INSERT IGNORE INTO user_wallets (tenant_id,chat_id,telegram_user_id,available,frozen,created_at,updated_at) VALUES (?,?,?,0,0,UTC_TIMESTAMP(),UTC_TIMESTAMP())');
         $q->execute([$tenantId,$chatId,$userId]);
