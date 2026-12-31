@@ -11,7 +11,7 @@ final class TelegramBot {
 
     private RedPacketService $redPackets;
 
-    public function __construct(private PDO $db, private array $bot, ?RedPacketService $redPackets = null) {
+    public function __construct(private PDO $db, private array $bot, ?RedPacketService $redPackets = null, private int $commandsPerMinute = 10) {
         $this->redPackets = $redPackets ?? new RedPacketService($db);
     }
 
@@ -325,7 +325,7 @@ final class TelegramBot {
         $this->telegram($method,$payload);
     }
     private function consumeCommandRateLimit(string $chatId, string $userId): bool {
-        $limit = max(1, (int) (getenv('TELEGRAM_COMMANDS_PER_MINUTE') ?: 10));
+        $limit = max(1, $this->commandsPerMinute);
         $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
 
         if ($driver === 'mysql') {
