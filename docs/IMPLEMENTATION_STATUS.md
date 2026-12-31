@@ -46,7 +46,7 @@ Last updated: 2026-12-31
 
 ### Frontend and deployment foundation
 - [x] Vue 3 + TypeScript + Vite + Element Plus + Pinia console
-- [x] Login/MFA, tenant, Bot/Webhook resync, group/member status, admin, role/permission, billing, plan and reconciliation pages
+- [x] Login/MFA, tenant, Bot/Webhook resync, group/member status, admin, role/permission, billing, plan, reconciliation and dual-control ledger adjustment pages
 - [x] Docker Compose validation and Pilot/Laravel production image builds in CI
 - [x] Server deployment guide documents secrets, migrations, scheduler and preview boundaries
 
@@ -62,8 +62,8 @@ Last updated: 2026-12-31
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
 - [ ] Rate limits and abuse controls for Telegram user commands and callbacks
 - [x] MySQL 8.4 integration test suite (32 tests, 178 assertions)
-- [ ] Multi-process concurrency stress tests for simultaneous claims, automatic budget reservations and payment webhook replays
-- [ ] Automatic packet budget/concurrency acceptance tests against MySQL 8 and real Telegram groups
+- [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
+- [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
 - [ ] Encrypted offsite backups, restore test, retention policy and point-in-time recovery
 - [ ] Security review, secrets rotation, production deployment/rollback and live Telegram acceptance
 - [ ] Public frontend/API routing, secure session configuration and production monitoring
@@ -84,6 +84,6 @@ Last updated: 2026-12-31
 Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. The latest dual-control endpoint and MySQL tamper test are being validated in CI before concurrency work is marked complete.
 
 
-Full GitHub Actions run 52932362710 (https://github.com/jintu2027/airphone/actions/runs/52932362710) passed all six jobs on commit e620aa671a4699015a5d04cf82ed77167221ffb1: Pilot PHP syntax/unit tests, Laravel Composer validation and SQLite feature tests, Laravel production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration and Laravel feature tests against MySQL 8.4.
+Full GitHub Actions run 52949183547 (https://github.com/jintu2027/airphone/actions/runs/52949183547) passed all six jobs on commit e52c99a51004cfc21c17af17a04bf83b1e799eaf: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three multi-process concurrency acceptance scenarios.
 
-The MySQL 8.4 suite completed 32 tests and 178 assertions. It covers admin/RBAC, Bot/Webhook provisioning and resync, Telegram member lifecycle, group management, webhook processing, automatic packet authorization/budgets/revocation/owner-only resume, SaaS credit/usage/retry and ledger reconciliation. This is not a multi-process concurrency stress test and does not establish live Telegram/Stripe acceptance, production deployment, backup restore or public cutover.
+The MySQL 8.4 feature suite covers admin/RBAC, Bot/Webhook provisioning and resync, Telegram member lifecycle, group management, webhook processing, automatic packet authorization/budgets/revocation/owner-only resume, SaaS credit/usage/retry, ledger reconciliation and dual-control adjustment/audit verification. A separate pcntl-based test uses independent MySQL connections to race two final-claim workers, two automatic-packet schedulers and two Stripe callbacks with distinct event IDs. These acceptance tests do not establish live Telegram/Stripe account acceptance, production deployment, backup restore or public cutover.
