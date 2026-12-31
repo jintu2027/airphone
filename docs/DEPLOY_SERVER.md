@@ -31,7 +31,7 @@ docker compose ps
 docker compose logs -f --tail=100 api caddy mysql
 ```
 
-On first boot MySQL initializes from `backend/database/schema.sql`. The SQL init script runs only when the MySQL data volume is empty. For an existing Pilot installation, take and verify a backup, then apply all outstanding Laravel migrations (currently `000001`–`000010`) with `php artisan migrate --force` after starting the Laravel preview service. The migrations detect and reuse existing Pilot tables where applicable. Do not rerun migrations manually and never run `docker compose down -v` on a server with data.
+On first boot MySQL initializes from `backend/database/schema.sql`. The SQL init script runs only when the MySQL data volume is empty. For an existing Pilot installation, take and verify a backup, then apply all outstanding Laravel migrations (currently `000001`–`000014`) with `php artisan migrate --force` after starting the Laravel preview service. The migrations detect and reuse existing Pilot tables where applicable. Do not rerun migrations manually and never run `docker compose down -v` on a server with data.
 
 Caddy obtains and renews HTTPS certificates automatically. DNS must resolve to the server and ports 80/443 must be reachable.
 
@@ -86,7 +86,7 @@ Take and verify a MySQL backup first. Confirm the Pilot `tenants` table exists, 
 docker compose --profile laravel exec laravel-api php artisan migrate --force
 ```
 
-The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens, MFA challenges, Telegram groups, wallets, red packets, claims, ledger entries, Telegram update state, Outbox, observed/verified Telegram group member state and Bot presence, SaaS service wallets/ledger, plans/rates, subscriptions, usage events, payment order records and consent/budget/schedule tables for automatic red packets. Bot updates populate that directory from messages, inline buttons and chat_member events. Verified join/leave/admin status requires the Bot to be an administrator and its Webhook to subscribe to chat_member updates. Existing Bots must be synchronized once through the Bot page. The system does not backfill a complete historical Telegram roster. If Telegram removes the Bot, the group is automatically disabled; re-add the Bot before re-enabling the group. Existing Pilot tables are detected and reused; the migration reuses the existing `tenants` and `telegram_bots` tables without recreating them. It does not migrate existing records or alter legacy columns. Do not run `migrate:fresh` against the shared Pilot database.
+The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens, MFA challenges, Telegram groups, wallets, red packets, claims, ledger entries, Telegram update state, Outbox, observed/verified Telegram group member state and Bot presence, SaaS service wallets/ledger, plans/rates, subscriptions, usage events, payment order records and consent/budget/schedule tables for automatic red packets, and guarded/audited Telegram Outbox manual-resend records. Bot updates populate that directory from messages, inline buttons and chat_member events. Verified join/leave/admin status requires the Bot to be an administrator and its Webhook to subscribe to chat_member updates. Existing Bots must be synchronized once through the Bot page. The system does not backfill a complete historical Telegram roster. If Telegram removes the Bot, the group is automatically disabled; re-add the Bot before re-enabling the group. Existing Pilot tables are detected and reused; the migration reuses the existing `tenants` and `telegram_bots` tables without recreating them. It does not migrate existing records or alter legacy columns. Do not run `migrate:fresh` against the shared Pilot database.
 
 ### Create the first platform administrator
 
@@ -173,6 +173,6 @@ The script creates a local compressed dump only. Encrypt it and copy it to indep
 
 ## Current limitations
 
-This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes mandatory MFA enforcement, tenant suspension/quotas, Telegram moderation actions and full historical member roster backfill, live Stripe test-mode acceptance/refunds/disputes, live Telegram group acceptance, complete Outbox reconciliation/manual resend UI, immutable/offsite-anchored audit retention, encrypted offsite backup restore/PITR, security review and a tested deployment/rollback plan.
+This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production rollout verification of mandatory MFA and RBAC, full historical Telegram member-roster backfill, live Stripe test-mode acceptance and a separately approved refund/dispute workflow, live Telegram group acceptance, full Outbox reconciliation/manual-resend UI, immutable/offsite-anchored audit retention, encrypted offsite backup restore/PITR, security review and a tested deployment/rollback plan.
 
 U is an internal group ledger unit only. It is not USDT, redeemable or withdrawable. Do not use this system to custody or transfer real funds.
