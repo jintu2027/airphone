@@ -5,36 +5,42 @@ Last updated: 2026-12-31
 ## Implemented in bootstrap/minimal
 
 - [x] Repository bootstrap docs and ignore rules
-- [x] PHP 8.3 Apache API container and JSON front controller
-- [x] MySQL 8.4 schema for tenants, Telegram bots, per-chat U wallets, packets, claims, ledger entries and Telegram update deduplication
+- [x] PHP 8.3 Apache API container and JSON front controller (pilot architecture; not yet the selected Laravel 12 stack)
+- [x] MySQL 8.4 schema for tenants, Telegram bots, per-chat U wallets, packets, claims, ledger entries and Telegram update processing
 - [x] Telegram webhook path-secret and header-secret validation
+- [x] Telegram update state machine: received / processing / processed / failed, attempt count, error capture and stale processing lease recovery
+- [x] Red-packet create idempotency keyed by Telegram bot/update; claim retry returns the original claim amount
 - [x] Telegram group binding restricted to group owner/admin via /bind
 - [x] Encrypted Telegram Bot token storage (sodium secretbox)
 - [x] CLI bot provisioning with Telegram getMe/setWebhook
 - [x] /start, /balance and /redpacket amount count commands
 - [x] Inline-button claim callback
 - [x] Transactional wallet freeze and claim settlement with row locks and idempotent ledger keys
+- [x] 24-hour default packet expiry, expiry check during claim, and scheduled unclaimed-balance refund worker
+- [x] Smallest-claimant next-round candidate; equal amounts break by earliest claim timestamp, then claim row ID
+- [x] Durable Telegram sendMessage outbox with unique update/sequence keys and a Compose worker
+- [x] Ambiguous send outcomes become unknown and are not blindly retried; explicit Telegram rejection is marked failed
 - [x] Operator-only CLI U credit tool with ledger entry
-- [x] Docker Compose, private MySQL/Redis network and Caddy automatic HTTPS
-- [x] Ubuntu deployment guide
+- [x] Docker Compose, private MySQL/Redis network, outbox worker and Caddy automatic HTTPS
+- [x] Ubuntu deployment guide and migration instructions 002–006
 - [x] Compressed MySQL backup script (offsite encryption/retention still manual)
-- [x] PHP syntax and container build CI workflow (workflow committed; execution result pending)
+- [x] PHP syntax checks, amount/split unit tests and Docker image build in GitHub Actions
 
 ## Not implemented — required before calling this a complete SaaS
 
-- [ ] Tenant/admin web console, authentication, RBAC and MFA
-- [ ] Tenant resource isolation policies and admin audit trail
-- [ ] Verified group/member binding and user identity lifecycle
-- [ ] Payment provider integration, SaaS service-credit wallet, subscription and metered billing
-- [ ] Automated red packets, budgets, reservations and scheduler
-- [ ] Expiry, cancellation and refund workflows
-- [ ] Smallest-claimant next-round selection and tie-breaking
-- [ ] Telegram API outbox/retry/unknown-state recovery
-- [ ] Webhook update processing state machine and replay recovery
+- [ ] Migrate pilot API to the originally selected Laravel 12 architecture
+- [ ] Vue 3 + TypeScript admin console with actual pages and API integration
+- [ ] Tenant/admin authentication, RBAC, MFA and tenant resource isolation
+- [ ] Tenant subscription, payment provider integration, SaaS service-credit wallet and metered billing (kept separate from group U)
+- [ ] Verified group/member binding and user identity lifecycle beyond the current /bind check
+- [ ] Automated red packets, user consent, budgets, reservations and scheduler
+- [ ] Packet cancellation and manual refund workflows
+- [ ] Admin-facing outbox unknown/failed reconciliation and safe manual resend controls
 - [ ] Rate limiting, abuse controls, monitoring and alerting
-- [ ] Automated integration, concurrency, reconciliation and restore tests
-- [ ] Backup automation, PITR and disaster recovery drill
-- [ ] Production secrets rotation and independent security review
+- [ ] Automated database integration, concurrency, ledger reconciliation and restore tests
+- [ ] Backup automation, offsite encryption/retention, PITR and disaster recovery drill
+- [ ] Production secrets rotation, independent security review and live Telegram acceptance test
+- [ ] Production deployment and rollback runbook
 
 ## Accounting invariants
 
@@ -43,7 +49,8 @@ Last updated: 2026-12-31
 - Amounts use DECIMAL(20,4); do not use floating-point arithmetic.
 - Wallet mutations are transactional and ledgered.
 - Never commit .env, Bot tokens, payment credentials or private keys.
+- A Telegram API timeout is an unknown delivery outcome, not permission to blindly repeat a non-idempotent send.
 
 ## Verification status
 
-Code was committed to GitHub, but no server deployment, live Telegram webhook test, MySQL concurrency test, Docker runtime test or production security audit has been performed in this session. Do not interpret a passing PHP lint/container build as full business acceptance.
+The latest workflow for commit `f1f5cccde25c` completed successfully: PHP lint, red-packet amount/split unit tests and Docker image build. This does not prove a live Compose deployment, MySQL integration/concurrency behavior, real Telegram webhook delivery or production readiness. No server deployment or live Bot acceptance test has been performed in this session.
