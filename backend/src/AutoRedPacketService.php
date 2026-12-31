@@ -371,7 +371,7 @@ final class AutoRedPacketService
         try {
             $this->db->beginTransaction();
             $this->unitUsesSavepoint = false;
-        } catch (\\PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
                 throw $exception;
             }
