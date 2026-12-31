@@ -52,6 +52,53 @@ class AutoRedPacketTest extends TestCase
         $this->assertGreaterThan(now()->timestamp, strtotime((string) DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->value('next_run_at')));
     }
 
+    public function test_multiple_schedules_cannot_exceed_shared_total_budget(): void
+    {
+        [$tenantId, $chatId, $userId] = $this->createBoundGroup('10.0000');
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new AutoRedPacketService($pdo, new RedPacketService($pdo));
+
+        $service->authorize($tenantId, $chatId, $userId, '2.0000', '3.0000', '3.0000', 'UTC');
+        $first = $service->schedule($tenantId, $chatId, $userId, '2.0000', 1, 1, 2);
+        $second = $service->schedule($tenantId, $chatId, $userId, '2.0000', 1, 1, 2);
+        DB::table('auto_red_packet_schedules')->whereIn('id', [$first, $second])->update([
+            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+
+        $this->assertSame(1, $service->runDue());
+        $this->assertDatabaseCount('red_packets', 1);
+        $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '2.0000', 4));
+        $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('daily_spent'), '2.0000', 4));
+        $this->assertSame('completed', DB::table('auto_red_packet_schedules')->where('id', $first)->value('status'));
+        $this->assertSame('budget_exhausted', DB::table('auto_red_packet_schedules')->where('id', $second)->value('status'));
+    }
+
+    public function test_multiple_schedules_share_the_same_daily_budget(): void
+    {
+        [$tenantId, $chatId, $userId] = $this->createBoundGroup('10.0000');
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new AutoRedPacketService($pdo, new RedPacketService($pdo));
+
+        $service->authorize($tenantId, $chatId, $userId, '2.0000', '3.0000', '10.0000', 'UTC');
+        $first = $service->schedule($tenantId, $chatId, $userId, '2.0000', 1, 1, 2);
+        $second = $service->schedule($tenantId, $chatId, $userId, '2.0000', 1, 1, 2);
+        DB::table('auto_red_packet_schedules')->whereIn('id', [$first, $second])->update([
+            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+
+        $this->assertSame(1, $service->runDue());
+        $this->assertDatabaseCount('red_packets', 1);
+        $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('daily_spent'), '2.0000', 4));
+        $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '2.0000', 4));
+        $this->assertSame('completed', DB::table('auto_red_packet_schedules')->where('id', $first)->value('status'));
+        $this->assertSame('active', DB::table('auto_red_packet_schedules')->where('id', $second)->value('status'));
+        $this->assertGreaterThan(now()->timestamp, strtotime((string) DB::table('auto_red_packet_schedules')->where('id', $second)->value('next_run_at')));
+    }
+
     public function test_revoking_authorization_cancels_all_schedules_and_prevents_new_runs(): void
     {
         [$tenantId, $chatId, $userId] = $this->createBoundGroup('5.0000');
