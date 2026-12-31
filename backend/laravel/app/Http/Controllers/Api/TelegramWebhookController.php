@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use Airphone\RedPacketService;
 use Airphone\TelegramBot;
+use App\Services\TenantServiceCreditService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,22 @@ final class TelegramWebhookController extends Controller
 
         try {
             (new TelegramBot($pdo, $bot, $redPackets))->handle($payload);
+
+            // Usage accounting is deliberately best-effort: a billing outage or
+            // insufficient service balance must never block packet claims/refunds.
+            try {
+                app(TenantServiceCreditService::class)->recordUsage(
+                    (int) $bot['tenant_id'],
+                    'telegram_update',
+                    '1',
+                    'telegram-update:'.$bot['id'].':'.$payload['update_id'],
+                    'telegram_update',
+                    (string) $payload['update_id'],
+                    ['bot_id' => (int) $bot['id'], 'update_type' => isset($payload['callback_query']) ? 'callback_query' : 'message'],
+                );
+            } catch (Throwable $billingException) {
+                report($billingException);
+            }
         } catch (Throwable $exception) {
             report($exception);
 
