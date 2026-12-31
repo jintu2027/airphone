@@ -36,10 +36,12 @@ Last updated: 2026-12-31
 - [x] Latest all-jobs CI run green, including Laravel production image and frontend build
 - [ ] Production-grade HttpOnly cookie/session auth or equivalent XSS-resistant token handling
 - [ ] Enforce MFA enrollment policy for all privileged accounts before production
-- [ ] Admin user/role management UI, custom roles, role assignment and permission matrix
+- [x] Admin user/role management UI, custom roles, role assignment and permission matrix
 - [ ] Tenant suspension/restore, tenant detail, quotas and audit trail
 - [x] Telegram Bot provisioning/management APIs and frontend integration (webhook provisioning stays disabled until the opt-in route cutover)
 - [x] Tenant-scoped Telegram group listing and enable/disable APIs with Vue management page
+- [x] Telegram observed-member directory, message/callback activity tracking, tenant-scoped search API and Vue page
+- [ ] Full Telegram join/leave synchronization, Telegram administrator/member role verification and moderation actions
 - [ ] Telegram membership sync, member-role verification and full membership permission checks
 - [ ] Tenant subscription, payment integration, separate SaaS service-credit ledger and metered billing
 - [ ] Automated red packets, explicit user consent, budget caps and scheduler
@@ -61,4 +63,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Latest complete GitHub Actions run: [52921217508](https://github.com/jintu2027/airphone/actions/runs/52921217508) — **success** on `bootstrap/minimal`. All five jobs passed: Laravel Composer validation, Laravel feature tests, Laravel production image build, PHP syntax and Pilot unit tests, frontend typecheck/build, Pilot Docker image build and Docker Compose validation. The test suite covers Laravel webhook authentication, durable update/outbox processing, Bot provisioning gate and Telegram group administration. These are CI/container build results only: no live server deployment, MySQL row-lock concurrency test, real Telegram acceptance test, backup restore test or production cutover is claimed.
+Historical full CI run [52921894068](https://github.com/jintu2027/airphone/actions/runs/52921894068) passed all five jobs before the observed-member directory changes. The latest member-directory changes include new Laravel migrations, tenant-scoped API tests, webhook tracking tests and frontend type/build changes; their full CI run is pending and must pass before this stage is considered verified. No live server deployment, Telegram live acceptance, MySQL row-lock concurrency test, backup restore test or production cutover is claimed.
