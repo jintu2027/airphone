@@ -18,6 +18,7 @@ final class LedgerReconciliationService
 
         $groupWalletsScanned = 0;
         $groupWalletIssues = [];
+        $groupWalletDiscrepancyCount = 0;
         DB::table('user_wallets as w')
             ->leftJoinSub($groupLedger, 'l', 'l.wallet_id', '=', 'w.id')
             ->select(['w.id as id', 'w.tenant_id', 'w.available', 'w.frozen', 'l.available_total', 'l.frozen_total'])
@@ -29,7 +30,8 @@ final class LedgerReconciliationService
                     $ledgerFrozen = (string) ($wallet->frozen_total ?? '0.0000');
                     if (bccomp((string) $wallet->available, $ledgerAvailable, 4) !== 0
                         || bccomp((string) $wallet->frozen, $ledgerFrozen, 4) !== 0) {
-                        $groupWalletIssues[] = [
+                        $groupWalletDiscrepancyCount++;
+                        if (count($groupWalletIssues) < 50) $groupWalletIssues[] = [
                             'wallet_id' => (int) $wallet->id,
                             'tenant_id' => (int) $wallet->tenant_id,
                             'available' => (string) $wallet->available,
@@ -48,6 +50,7 @@ final class LedgerReconciliationService
 
         $serviceWalletsScanned = 0;
         $serviceWalletIssues = [];
+        $serviceWalletDiscrepancyCount = 0;
         DB::table('tenant_service_wallets as w')
             ->leftJoinSub($serviceLedger, 'l', 'l.wallet_id', '=', 'w.id')
             ->select(['w.id as id', 'w.tenant_id', 'w.balance', 'l.balance_total'])
@@ -57,7 +60,8 @@ final class LedgerReconciliationService
                 foreach ($wallets as $wallet) {
                     $ledgerBalance = (string) ($wallet->balance_total ?? '0.0000');
                     if (bccomp((string) $wallet->balance, $ledgerBalance, 4) !== 0) {
-                        $serviceWalletIssues[] = [
+                        $serviceWalletDiscrepancyCount++;
+                        if (count($serviceWalletIssues) < 50) $serviceWalletIssues[] = [
                             'wallet_id' => (int) $wallet->id,
                             'tenant_id' => (int) $wallet->tenant_id,
                             'balance' => (string) $wallet->balance,
@@ -88,6 +92,7 @@ final class LedgerReconciliationService
             ->groupBy('reference_id');
 
         $packetIssues = [];
+        $packetDiscrepancyCount = 0;
         $packetsScanned = 0;
         DB::table('red_packets as p')
             ->leftJoinSub($claims, 'c', 'c.red_packet_id', '=', 'p.id')
@@ -128,7 +133,8 @@ final class LedgerReconciliationService
                         || !$countInvariant
                         || bccomp((string) $packet->total_amount, $expectedAccounted, 4) !== 0
                         || bccomp((string) $packet->total_amount, $freezeTotal, 4) !== 0) {
-                        $packetIssues[] = [
+                        $packetDiscrepancyCount++;
+                        if (count($packetIssues) < 50) $packetIssues[] = [
                             'packet_id' => (int) $packet->id,
                             'tenant_id' => (int) $packet->tenant_id,
                             'status' => (string) $packet->status,
@@ -218,18 +224,18 @@ final class LedgerReconciliationService
         $checks = [
             'group_wallets' => [
                 'scanned' => $groupWalletsScanned,
-                'discrepancies' => count($groupWalletIssues),
-                'samples' => array_slice($groupWalletIssues, 0, 50),
+                'discrepancies' => $groupWalletDiscrepancyCount,
+                'samples' => $groupWalletIssues,
             ],
             'service_wallets' => [
                 'scanned' => $serviceWalletsScanned,
-                'discrepancies' => count($serviceWalletIssues),
-                'samples' => array_slice($serviceWalletIssues, 0, 50),
+                'discrepancies' => $serviceWalletDiscrepancyCount,
+                'samples' => $serviceWalletIssues,
             ],
             'red_packets' => [
                 'scanned' => $packetsScanned,
-                'discrepancies' => count($packetIssues),
-                'samples' => array_slice($packetIssues, 0, 50),
+                'discrepancies' => $packetDiscrepancyCount,
+                'samples' => $packetIssues,
             ],
             'group_ledger_tenant_mismatch' => [
                 'discrepancies' => (int) $groupLedgerTenantMismatch,
