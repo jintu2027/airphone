@@ -36,6 +36,7 @@ final class AutoRedPacketService
         $this->beginUnit();
         try {
             $this->assertTenantActive($tenantId);
+            $this->assertScheduleQuota($tenantId);
             $lock = $this->lockClause();
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lock);
             $q->execute([$tenantId, $chatId, $userId]);
@@ -333,6 +334,23 @@ final class AutoRedPacketService
         } catch (Throwable $failureException) {
             if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
             throw $failureException;
+        }
+    }
+
+    private function assertScheduleQuota(int $tenantId): void
+    {
+        $quotaQuery = $this->db->prepare('SELECT max_auto_schedules FROM tenant_quotas WHERE tenant_id=?');
+        $quotaQuery->execute([$tenantId]);
+        $maximum = $quotaQuery->fetchColumn();
+        if ($maximum === false || $maximum === null) {
+            return;
+        }
+
+        $countQuery = $this->db->prepare("SELECT COUNT(*) FROM auto_red_packet_schedules WHERE tenant_id=? AND status IN ('active','paused')");
+        $countQuery->execute([$tenantId]);
+        $current = (int) $countQuery->fetchColumn();
+        if ($current >= (int) $maximum) {
+            throw new RuntimeException('租户自动红包计划数量已达到配额上限（'.$maximum.'）。');
         }
     }
 
