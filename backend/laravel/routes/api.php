@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TelegramGroupController;
 use App\Http\Controllers\Api\TelegramGroupMemberController;
 use App\Http\Controllers\Api\ServiceBillingController;
+use App\Http\Controllers\Api\ServicePlanController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -55,4 +56,9 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/billing/overview', [ServiceBillingController::class, 'overview'])->middleware('permission:billing.view');
     Route::get('/billing/ledger', [ServiceBillingController::class, 'ledger'])->middleware('permission:billing.view');
     Route::get('/billing/usage', [ServiceBillingController::class, 'usage'])->middleware('permission:billing.view');
+    Route::get('/billing/plans', [ServicePlanController::class, 'index'])->middleware('super-admin');
+    Route::post('/billing/plans', [ServicePlanController::class, 'store'])->middleware('super-admin');
+    Route::put('/billing/plans/{planId}/rates/{meterCode}', [ServicePlanController::class, 'upsertRate'])->middleware('super-admin');
+    Route::patch('/billing/plans/{planId}/status', [ServicePlanController::class, 'updateStatus'])->middleware('super-admin');
+    Route::put('/billing/tenants/{tenantId}/subscription', [ServicePlanController::class, 'assignSubscription'])->middleware('super-admin');
 });
