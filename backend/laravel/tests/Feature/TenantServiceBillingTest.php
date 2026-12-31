@@ -28,7 +28,7 @@ class TenantServiceBillingTest extends TestCase
         $this->assertSame('charged', $usage['status']);
         $this->assertSame('1.5000', $usage['amount']);
         $this->assertTrue($usageReplay['replayed']);
-        $this->assertSame('13.5000', (string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'));
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'), '13.5000', 4));
         $this->assertDatabaseCount('tenant_service_ledger_entries', 2);
         $this->assertDatabaseCount('user_wallets', 0);
         $this->assertSame($planId, (int) DB::table('tenant_subscriptions')->where('tenant_id', $tenantId)->value('plan_id'));
@@ -42,7 +42,7 @@ class TenantServiceBillingTest extends TestCase
 
         $usage = $service->recordUsage($tenantId, 'telegram_update', '1', 'telegram:update:bot-2:4001');
         $this->assertSame('insufficient_balance', $usage['status']);
-        $this->assertSame('0.5000', (string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'));
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'), '0.5000', 4));
 
         $service->credit($tenantId, '2.0000', 'payment:verified:order-2001');
         $retry = $service->retryInsufficientUsage($tenantId, (int) $usage['usage_event_id']);
@@ -50,7 +50,7 @@ class TenantServiceBillingTest extends TestCase
 
         $this->assertSame('charged', $retry['status']);
         $this->assertTrue($replay['replayed']);
-        $this->assertSame('1.5000', (string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'));
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'), '1.5000', 4));
         $this->assertDatabaseHas('service_usage_events', [
             'id' => $usage['usage_event_id'],
             'status' => 'charged',
@@ -68,7 +68,7 @@ class TenantServiceBillingTest extends TestCase
 
         $this->assertSame('unpriced', $usage['status']);
         $this->assertSame('0.0000', $usage['amount']);
-        $this->assertSame('8.0000', (string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'));
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'), '8.0000', 4));
         $this->assertDatabaseCount('tenant_service_ledger_entries', 0);
     }
 
