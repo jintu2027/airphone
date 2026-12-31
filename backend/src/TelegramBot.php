@@ -48,7 +48,7 @@ final class TelegramBot {
             $c=$update['callback_query']; $data=(string)($c['data'] ?? '');
             $chatId=(string)($c['message']['chat']['id'] ?? '');
             $userId=(string)($c['from']['id'] ?? '');
-            if (preg_match('/^claim:([0-9]+)$/',$data,$m) && $chatId!=='' && $userId!=='') {
+            if (preg_match('/^claim:([0-9]+)$/',$data,$m) && $chatId!=='' && $userId!=='' && $this->groupBound($chatId)) {
                 try {
                     $amount=(new RedPacketService($this->db))->claim((int)$this->bot['tenant_id'],(int)$m[1],$chatId,$userId);
                     $this->answerCallback((string)$c['id'],'领取成功：'.$amount.' U');
@@ -56,6 +56,12 @@ final class TelegramBot {
                 } catch (\Throwable $e) { $this->answerCallback((string)$c['id'],$e->getMessage()); }
             }
         }
+    }
+
+    private function groupBound(string $chatId): bool {
+        $q=$this->db->prepare("SELECT id FROM telegram_groups WHERE tenant_id=? AND bot_id=? AND chat_id=? AND status='active' LIMIT 1");
+        $q->execute([(int)$this->bot['tenant_id'],(int)$this->bot['id'],$chatId]);
+        return (bool)$q->fetch();
     }
 
     private function token(): string {
