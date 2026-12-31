@@ -11,6 +11,13 @@ interface MemberRow {
   first_name: string | null
   last_name: string | null
   is_bot: boolean
+  member_status: string
+  is_member: boolean
+  is_admin: boolean
+  membership_verified: boolean
+  joined_at: string | null
+  left_at: string | null
+  membership_updated_at: string | null
   first_seen_at: string
   last_seen_at: string
   last_update_id: number | null
@@ -93,12 +100,26 @@ onMounted(loadMembers)
           <el-tag :type="row.is_bot ? 'warning' : 'info'">{{ row.is_bot ? 'Bot' : '用户' }}</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="成员状态" width="120">
+        <template #default="{ row }">
+          <el-tag :type="row.is_member ? 'success' : 'info'">
+            {{ row.membership_verified ? (row.is_member ? '在群中' : '已离群') : (row.is_member ? '已观察' : '未验证') }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="群内身份" width="120">
+        <template #default="{ row }">
+          {{ row.membership_verified ? (row.is_admin ? '管理员' : '普通成员') : '未验证' }}
+        </template>
+      </el-table-column>
       <el-table-column label="可用 U" width="120">
         <template #default="{ row }">{{ row.available ?? '—' }}</template>
       </el-table-column>
       <el-table-column label="冻结 U" width="120">
         <template #default="{ row }">{{ row.frozen ?? '—' }}</template>
       </el-table-column>
+      <el-table-column prop="joined_at" label="加入时间" min-width="180" />
+      <el-table-column prop="left_at" label="离开时间" min-width="180" />
       <el-table-column prop="first_seen_at" label="首次观察" min-width="180" />
       <el-table-column prop="last_seen_at" label="最近活动" min-width="180" />
       <template #empty><el-empty description="暂未观察到成员。用户在群内发送消息或点击机器人按钮后会出现在此目录。" /></template>
