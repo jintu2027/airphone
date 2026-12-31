@@ -102,9 +102,11 @@ final class TelegramBot {
                     return;
                 }
                 try {
-                    $refund=(new RedPacketService($this->db))->cancel((int)$this->bot['tenant_id'],(int)$matches[1],$chatId,$userId);
-                    $this->send($chatId,'红包已撤销，未领取余额已退回：'.$refund.' U');
-                } catch (\\Throwable $e) {
+                    $result=(new RedPacketService($this->db))->cancel((int)$this->bot['tenant_id'],(int)$matches[1],$chatId,$userId);
+                    [$state,$refund]=explode(':',$result,2);
+                    $message=$state==='expired'?'红包已过期，未领取余额已退回：':'红包已撤销，未领取余额已退回：';
+                    $this->send($chatId,$message.$refund.' U');
+                } catch (\Throwable $e) {
                     $this->send($chatId,$e->getMessage());
                 }
             }
