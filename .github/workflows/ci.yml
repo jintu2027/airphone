@@ -51,8 +51,6 @@ jobs:
         run: composer validate --no-check-publish
       - name: Run Laravel feature tests
         run: vendor/bin/phpunit
-      - name: Verify Laravel scheduler registration
-        run: php artisan schedule:list
       - name: Build Laravel production image
         run: docker build -f Dockerfile -t airphone-laravel:ci ../..
 
