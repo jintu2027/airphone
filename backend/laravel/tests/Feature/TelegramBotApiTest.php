@@ -159,6 +159,59 @@ class TelegramBotApiTest extends TestCase
             && $request['allowed_updates'] === ['message', 'callback_query', 'chat_member', 'my_chat_member']);
     }
 
+    public function test_bot_provisioning_respects_the_tenant_bot_quota(): void
+    {
+        config(['telegram.webhooks_enabled' => true]);
+        $tenant = Tenant::query()->create([
+            'name' => 'Bot Quota Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        DB::table('tenant_quotas')->insert([
+            'tenant_id' => $tenant->id,
+            'max_bots' => 1,
+            'max_groups' => null,
+            'max_admins' => null,
+            'max_auto_schedules' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('telegram_bots')->insert([
+            'tenant_id' => $tenant->id,
+            'bot_username' => 'existing_quota_bot',
+            'bot_token_encrypted' => 'encrypted-placeholder',
+            'webhook_path_secret' => str_repeat('a', 48),
+            'webhook_secret_hash' => hash('sha256', str_repeat('b', 48)),
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $admin = AdminUser::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'bot-quota-admin@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+        ]);
+        $token = '123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk';
+        Http::fake([
+            "https://api.telegram.org/bot{$token}/getMe" => Http::response([
+                'ok' => true,
+                'result' => ['id' => 123456789, 'username' => 'second_quota_bot'],
+            ], 200),
+        ]);
+
+        $accessToken = $admin->createToken('test')->plainTextToken;
+        $this->withHeader('Authorization', 'Bearer '.$accessToken)
+            ->postJson('/api/admin/bots', [
+                'tenant_id' => $tenant->id,
+                'bot_token' => $token,
+            ])
+            ->assertStatus(429);
+
+        $this->assertDatabaseCount('telegram_bots', 1);
+        Http::assertSentCount(1);
+    }
+
     public function test_bot_remains_disabled_when_telegram_does_not_confirm_webhook(): void
     {
         config(['telegram.webhooks_enabled' => true]);
