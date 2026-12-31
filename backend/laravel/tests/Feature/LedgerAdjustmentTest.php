@@ -113,10 +113,11 @@ class LedgerAdjustmentTest extends TestCase
         );
 
         $this->assertTrue($service->verifyAuditChain()['valid']);
-        DB::table('admin_audit_events')->where('id', 1)->update(['details' => json_encode(['tampered' => true])]);
+        // The event table is append-only in MySQL; simulate a compromised chain head instead.
+        DB::table('admin_audit_chain_heads')->where('id', 1)->update(['last_hash' => str_repeat('f', 64)]);
         $result = $service->verifyAuditChain();
         $this->assertFalse($result['valid']);
-        $this->assertSame(1, $result['broken_event_id']);
+        $this->assertSame('chain_head_mismatch', $result['reason']);
     }
 
     private function createAdmin(string $email): int
