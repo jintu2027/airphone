@@ -28,17 +28,23 @@ final class RedPacketService {
         $parts[] = $remaining;
         return $parts;
     }
-    public function create(int $tenantId, string $chatId, string $telegramUserId, string $amount, int $count): int {
+    public function create(int $tenantId, string $chatId, string $telegramUserId, string $amount, int $count, ?string $idempotencyKey = null): int {
         $total = $this->units($amount);
         if ($total < 1) throw new RuntimeException('金额必须大于0');
         if ($count < 1 || $count > 100 || $total < $count) throw new RuntimeException('份数必须为1至100，且每份至少0.0001 U');
         $this->db->beginTransaction();
         try {
+            if ($idempotencyKey !== null) {
+                $q=$this->db->prepare('SELECT id FROM red_packets WHERE tenant_id=? AND idempotency_key=? LIMIT 1');
+                $q->execute([$tenantId,$idempotencyKey]);
+                $existing=$q->fetch();
+                if ($existing) { $this->db->commit(); return (int)$existing['id']; }
+            }
             $q=$this->db->prepare('SELECT id, available FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=? FOR UPDATE');
             $q->execute([$tenantId,$chatId,$telegramUserId]); $wallet=$q->fetch();
             if (!$wallet || $this->units((string)$wallet['available']) < $total) throw new RuntimeException('U余额不足');
-            $q=$this->db->prepare("INSERT INTO red_packets (tenant_id,chat_id,owner_telegram_user_id,total_amount,remaining_amount,total_count,remaining_count,status,created_at) VALUES (?,?,?,?,?,?,?,'active',UTC_TIMESTAMP())");
-            $q->execute([$tenantId,$chatId,$telegramUserId,$this->decimal($total),$this->decimal($total),$count,$count]);
+            $q=$this->db->prepare("INSERT INTO red_packets (tenant_id,chat_id,owner_telegram_user_id,total_amount,remaining_amount,total_count,remaining_count,status,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,'active',?,UTC_TIMESTAMP())");
+            $q->execute([$tenantId,$chatId,$telegramUserId,$this->decimal($total),$this->decimal($total),$count,$count,$idempotencyKey]);
             $packetId=(int)$this->db->lastInsertId();
             $q=$this->db->prepare('UPDATE user_wallets SET available=available-?, frozen=frozen+?, updated_at=UTC_TIMESTAMP() WHERE id=?');
             $q->execute([$this->decimal($total),$this->decimal($total),$wallet['id']]);
