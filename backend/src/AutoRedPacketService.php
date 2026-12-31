@@ -55,7 +55,7 @@ final class AutoRedPacketService
 
             $this->commitUnit();
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->rollbackUnit();
+            if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
@@ -71,7 +71,7 @@ final class AutoRedPacketService
             $q->execute([$tenantId,$chatId,$userId]);
             $this->commitUnit();
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->rollbackUnit();
+            if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
@@ -119,7 +119,7 @@ final class AutoRedPacketService
 
             return $scheduleId;
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->rollbackUnit();
+            if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
@@ -145,7 +145,7 @@ final class AutoRedPacketService
             $q->execute([$next->format('Y-m-d H:i:s'),$scheduleId]);
             $this->commitUnit();
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->rollbackUnit();
+            if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
@@ -284,14 +284,14 @@ final class AutoRedPacketService
 
             return true;
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->rollbackUnit();
+            if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
 
     private function recordFailure(int $scheduleId, string $error): void
     {
-        if ($this->db->inTransaction()) $this->rollbackUnit();
+        if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
         $this->beginUnit();
         try {
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_schedules WHERE id=?'.$this->lockClause());
@@ -309,8 +309,9 @@ final class AutoRedPacketService
             $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='paused',last_error=?,updated_at=".$this->nowExpression().' WHERE id=?');
             $q->execute([substr($error,0,1000),$scheduleId]);
             $this->commitUnit();
-        } catch (Throwable) {
-            if ($this->db->inTransaction()) $this->rollbackUnit();
+        } catch (Throwable $failureException) {
+            if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
+            throw $failureException;
         }
     }
 
