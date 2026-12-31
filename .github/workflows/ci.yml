@@ -163,7 +163,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           git archive --format=zip --prefix=airphone/ "${GITHUB_SHA}" > dist/airphone-deployment.zip
-          printf '%s\\n' "${GITHUB_SHA}" > dist/BUILD_COMMIT.txt
+          printf '%s\n' "${GITHUB_SHA}" > dist/BUILD_COMMIT.txt
           cp SERVER_DEPLOYMENT_CN.md dist/SERVER_DEPLOYMENT_CN.md
           python3 - <<'PY'
           import zipfile
