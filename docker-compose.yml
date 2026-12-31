@@ -20,6 +20,17 @@ services:
       timeout: 5s
       retries: 5
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
   laravel-api:
     profiles: ["laravel"]
     build:
@@ -145,6 +156,8 @@ services:
       - caddy_config:/config
     depends_on:
       api:
+        condition: service_healthy
+      frontend:
         condition: service_healthy
 
 volumes:

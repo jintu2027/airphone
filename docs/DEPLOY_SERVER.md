@@ -146,7 +146,7 @@ npm install
 npm run build
 ```
 
-The build output is `frontend/dist`. This repository does not yet publish the frontend or proxy the Laravel admin API through Caddy. Do not expose the preview port publicly or treat the UI as a production admin console. Admin API authentication now uses an encrypted HttpOnly cookie and origin checks; the bearer token is not exposed to JavaScript. The UI/API are still not publicly routed. Complete mandatory MFA enrollment, production routing, CSP/security review and live acceptance before public launch.
+The build output is `frontend/dist`. Docker Compose builds the Vue console as a static Nginx image; Caddy serves the SPA on `/`, routes `/api/admin/*` and `/api/health` to Laravel, routes `/api/*` to the Pilot API, and keeps Telegram/Stripe webhooks on Laravel. The SPA uses same-origin `/api` requests and HttpOnly cookie authentication; the bearer token is not exposed to JavaScript. Admin routes require the Laravel profile to be running and mandatory MFA enrollment to be completed. Caddy applies a restrictive same-origin CSP suitable for the bundled Vue app. Keep the frontend and Laravel API on the same origin; do not publish the container ports directly. Complete staging browser acceptance, cookie/CSRF/Origin checks, CSP review and live third-party acceptance before production launch.
 
 ## 7. Packet expiry and Outbox operations
 

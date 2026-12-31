@@ -49,7 +49,8 @@ Last updated: 2026-12-31
 - [x] Login/MFA, tenant, Bot/Webhook resync, group/member status, admin, role/permission, billing, plan, reconciliation and dual-control ledger adjustment pages
 - [x] Docker Compose validation and Pilot/Laravel production image builds in CI
 - [x] Server deployment guide documents secrets, migrations, scheduler and preview boundaries
-- [x] Caddy edge request body cap (2 MiB), request header size cap (16 KiB) and baseline security response headers; Caddyfile syntax is checked in CI
+- [x] Caddy edge request body cap (2 MiB), request header size cap (16 KiB), baseline security headers and same-origin CSP; Caddyfile syntax is checked in CI
+- [x] Vue admin static production image, SPA fallback routing and same-origin Caddy routing for admin API/health endpoints; frontend image build is checked in CI
 
 ## Still required before complete SaaS / production
 - [x] HttpOnly encrypted admin cookie, strict Origin validation for unsafe requests and Bearer disabled by default outside tests (see docs/ADMIN_AUTH.md)
@@ -69,7 +70,7 @@ Last updated: 2026-12-31
 - [x] Local MySQL backup publishes atomically only after successful dump and gzip integrity verification; CI tests partial-failure cleanup, restore confirmation guards, invalid archives and pre-restore backup creation
 - [ ] Encrypted offsite backups, staging restore drill, retention policy and point-in-time recovery
 - [ ] Security review, secrets rotation, production deployment/rollback and live Telegram acceptance
-- [ ] Public frontend/API routing, secure session configuration and production monitoring
+- [ ] Staging browser acceptance of public SPA/API routing, cookie/CSRF/Origin behavior, production monitoring and connection-level flood controls
 
 ## Accounting and safety invariants
 - U is an internal group ledger unit only; it is not USDT, not redeemable and not withdrawable.
@@ -84,7 +85,7 @@ Last updated: 2026-12-31
 ## Verification status
 Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication, Origin validation, tenant lifecycle and quota enforcement are covered by the SQLite/Laravel and MySQL 8.4 feature suites.
 
-Latest full CI run before the edge-hardening follow-up: https://github.com/jintu2027/airphone/actions/runs/52973942625 (all six jobs passed on the then-current code head). The edge Caddy configuration validation has been added to the next CI run. CI validates code/build behavior only; it does not replace a real staging restore drill or production acceptance.
+Latest full CI run before the SPA-routing follow-up: https://github.com/jintu2027/airphone/actions/runs/52973942625 (all six jobs passed on the then-current code head). The edge-hardening commit added Caddy configuration validation; the SPA-routing follow-up adds a frontend production-image build and updated route validation. CI validates code/build behavior only; it does not replace browser-based staging acceptance, a real restore drill or production acceptance.
 
 Telegram slash-command throttling is configured at 10 commands per minute by default per Bot/chat/user; callback claims remain excluded to preserve fairness. Tenant suspension/restoration and configurable quotas are audited; suspended tenants cannot create new packets, bind new groups or create/resume automatic schedules, while existing claims and owner refunds remain available. Existing automatic schedules are skipped during suspension and continue after restoration.
 
