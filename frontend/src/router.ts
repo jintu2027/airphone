@@ -10,6 +10,7 @@ import LoginView from './views/LoginView.vue'
 import SecurityView from './views/SecurityView.vue'
 import AdminsView from './views/AdminsView.vue'
 import RolesView from './views/RolesView.vue'
+import OperationsView from './views/OperationsView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -25,6 +26,7 @@ const router = createRouter({
     { path: '/billing/plans', component: ServicePlansView, meta: { requiresAuth: true } },
     { path: '/admins', component: AdminsView, meta: { requiresAuth: true } },
     { path: '/roles', component: RolesView, meta: { requiresAuth: true } },
+    { path: '/operations', component: OperationsView, meta: { requiresAuth: true } },
     { path: '/security', component: SecurityView, meta: { requiresAuth: true } },
   ],
 })
