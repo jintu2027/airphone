@@ -2,13 +2,23 @@ import { createRouter, createWebHistory } from 'vue-router'
 import DashboardView from './views/DashboardView.vue'
 import TenantsView from './views/TenantsView.vue'
 import BotsView from './views/BotsView.vue'
+import LoginView from './views/LoginView.vue'
 
-export default createRouter({
+const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/login', component: LoginView },
     { path: '/', redirect: '/dashboard' },
-    { path: '/dashboard', component: DashboardView },
-    { path: '/tenants', component: TenantsView },
-    { path: '/bots', component: BotsView },
+    { path: '/dashboard', component: DashboardView, meta: { requiresAuth: true } },
+    { path: '/tenants', component: TenantsView, meta: { requiresAuth: true } },
+    { path: '/bots', component: BotsView, meta: { requiresAuth: true } },
   ],
 })
+
+router.beforeEach((to) => {
+  const hasToken = Boolean(sessionStorage.getItem('airphone_admin_token'))
+  if (to.meta.requiresAuth && !hasToken) return '/login'
+  if (to.path === '/login' && hasToken) return '/dashboard'
+})
+
+export default router
