@@ -48,17 +48,25 @@ final class ServicePaymentController extends Controller
             ->first();
 
         if (!$order) {
-            $orderId = DB::table('payment_orders')->insertGetId([
-                'tenant_id' => $tenantId,
-                'order_number' => (string) Str::ulid(),
-                'amount' => $amount,
-                'currency' => 'USD',
-                'provider' => 'stripe',
-                'status' => 'pending',
-                'idempotency_key' => $idempotencyKey,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            $orderId = DB::transaction(function () use ($tenantId, $amount, $idempotencyKey, $request): int {
+                $id = DB::table('payment_orders')->insertGetId([
+                    'tenant_id' => $tenantId,
+                    'order_number' => (string) Str::ulid(),
+                    'amount' => $amount,
+                    'currency' => 'USD',
+                    'provider' => 'stripe',
+                    'status' => 'pending',
+                    'idempotency_key' => $idempotencyKey,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                    $tenantId, (int) $request->user()->id, 'billing.topup_order_created', 'payment_order', (string) $id,
+                    ['amount' => $amount, 'currency' => 'USD', 'provider' => 'stripe'],
+                );
+
+                return $id;
+            }, 3);
             $order = DB::table('payment_orders')->where('id', $orderId)->first();
         } elseif (bccomp((string) $order->amount, $amount, 2) !== 0 || $order->currency !== 'USD' || $order->provider !== 'stripe') {
             return response()->json(['message' => 'Idempotency-Key 已用于不同的充值订单参数。'], 409);
