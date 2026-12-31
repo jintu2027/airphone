@@ -4,6 +4,7 @@ import ElementPlus from 'element-plus'
 import {
   ChatDotRound,
   DataLine,
+  Document,
   Expand,
   Fold,
   Lock,
@@ -20,6 +21,7 @@ const app = createApp(App)
 app.use(createPinia()).use(router).use(ElementPlus)
 app.component('ChatDotRound', ChatDotRound)
 app.component('DataLine', DataLine)
+app.component('Document', Document)
 app.component('Expand', Expand)
 app.component('Fold', Fold)
 app.component('Lock', Lock)
