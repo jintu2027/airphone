@@ -85,15 +85,19 @@ class TelegramBotController extends Controller
         $encryptedToken = base64_encode($nonce.$cipher);
 
         try {
-            $botId = DB::table('telegram_bots')->insertGetId([
-                'tenant_id' => $tenantId,
-                'bot_username' => $username,
-                'bot_token_encrypted' => $encryptedToken,
-                'webhook_path_secret' => $pathSecret,
-                'webhook_secret_hash' => hash('sha256', $headerSecret),
-                'status' => 'disabled',
-                'created_at' => now(),
-            ]);
+            $botId = DB::transaction(function () use ($tenantId, $username, $encryptedToken, $pathSecret, $headerSecret): int {
+                app(\App\Services\TenantQuotaService::class)->assertWithinLimit($tenantId, 'bots');
+
+                return DB::table('telegram_bots')->insertGetId([
+                    'tenant_id' => $tenantId,
+                    'bot_username' => $username,
+                    'bot_token_encrypted' => $encryptedToken,
+                    'webhook_path_secret' => $pathSecret,
+                    'webhook_secret_hash' => hash('sha256', $headerSecret),
+                    'status' => 'disabled',
+                    'created_at' => now(),
+                ]);
+            }, 3);
         } catch (QueryException) {
             return response()->json(['message' => 'Bot 已存在或无法创建 Bot 记录。'], 409);
         }
