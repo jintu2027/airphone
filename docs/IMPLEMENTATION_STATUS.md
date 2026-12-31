@@ -43,7 +43,7 @@ Last updated: 2026-12-31
 - [x] Telegram observed-member directory, message/callback activity tracking, tenant-scoped search API and Vue page
 - [ ] Full Telegram join/leave synchronization, Telegram administrator/member role verification and moderation actions
 - [ ] Telegram membership sync, member-role verification and full membership permission checks
-- [x] Separate SaaS service wallet/ledger, pay-as-you-go subscription, plan/rate management API/UI and Telegram Update metering with idempotent usage charging\n- [ ] Payment provider integration, verified top-up settlement/webhooks, payment reconciliation and automated insufficient-balance retry
+- [x] Separate SaaS service wallet/ledger, pay-as-you-go subscription, plan/rate management API/UI and Telegram Update metering with idempotent usage charging\n- [x] Stripe Checkout top-up orders, signature-verified webhook settlement, amount/currency/order matching and idempotent service-ledger credit\n- [ ] Live Stripe account/webhook acceptance, payment reconciliation, refunds/disputes and automated insufficient-balance retry
 - [ ] Automated red packets, explicit user consent, budget caps and scheduler
 - [ ] Admin adjustment/refund dual control and ledger reconciliation
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
@@ -63,4 +63,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Full CI run [52925304079](https://github.com/jintu2027/airphone/actions/runs/52925304079) passed all five jobs for the group member directory, service wallet/ledger and usage charging foundation. Subsequent platform plan/rate management API, tenant subscription assignment and Vue configuration page changes are committed after that run; the latest CI verification is pending. No live payment settlement, production deployment, MySQL row-lock concurrency test, backup restore test or production cutover is claimed.
+Full CI run [52925304079](https://github.com/jintu2027/airphone/actions/runs/52925304079) passed all five jobs for the group member directory and billing foundation. Subsequent plan/rate management and Stripe Checkout/webhook code includes new feature tests; the latest full CI run is pending. No live Stripe account test, production deployment, MySQL row-lock concurrency test, backup restore test or production cutover is claimed.
