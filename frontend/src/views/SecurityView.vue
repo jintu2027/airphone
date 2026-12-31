@@ -47,6 +47,11 @@ async function confirmSetup(): Promise<void> {
   }
 }
 
+async function copyRecoveryCodes(): Promise<void> {
+  await navigator.clipboard.writeText(recoveryCodes.value.join('\\n'))
+  ElMessage.success('恢复码已复制')
+}
+
 async function disableMfa(): Promise<void> {
   loading.value = true
   try {
