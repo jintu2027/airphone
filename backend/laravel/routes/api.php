@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminAuthController;
+use App\Http\Controllers\Api\AdminAuditController;
 use App\Http\Controllers\Api\LedgerAdjustmentController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminRoleController;
@@ -69,6 +70,7 @@ Route::middleware(['admin.origin', 'admin.auth', 'admin.mfa'])->prefix('admin')-
     Route::post('/billing/usage/{eventId}/retry', [ServiceBillingController::class, 'retryUsage'])->middleware('permission:billing.manage');
     Route::get('/billing/payments', [ServiceBillingController::class, 'payments'])->middleware('permission:billing.view');
     Route::get('/operations/reconciliation', [OperationsController::class, 'reconciliation'])->middleware('super-admin');
+    Route::get('/operations/audit-events', [AdminAuditController::class, 'index'])->middleware('super-admin');
     Route::get('/operations/ledger-adjustments', [LedgerAdjustmentController::class, 'index'])->middleware('super-admin');
     Route::post('/operations/ledger-adjustments', [LedgerAdjustmentController::class, 'store'])->middleware('super-admin');
     Route::post('/operations/ledger-adjustments/{requestId}/approve', [LedgerAdjustmentController::class, 'approve'])->middleware('super-admin');
