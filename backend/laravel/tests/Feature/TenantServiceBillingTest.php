@@ -138,7 +138,7 @@ class TenantServiceBillingTest extends TestCase
         try {
             $service->credit($tenantId, '3.0000', 'payment:stable:credit-1');
             $this->fail('A credit idempotency key must not be reused with a different amount.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('different credit payload', $exception->getMessage());
         }
 
@@ -146,7 +146,7 @@ class TenantServiceBillingTest extends TestCase
         try {
             $service->recordUsage($tenantId, 'telegram_update', '3', 'usage:stable:event-1');
             $this->fail('A usage idempotency key must not be reused with a different quantity.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('different usage payload', $exception->getMessage());
         }
 
@@ -169,7 +169,7 @@ class TenantServiceBillingTest extends TestCase
         try {
             $service->retryInsufficientUsage($otherTenantId, (int) $usage['usage_event_id']);
             $this->fail('A tenant must not retry another tenant\'s usage event.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('Usage event does not exist', $exception->getMessage());
         }
 
