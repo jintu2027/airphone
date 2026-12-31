@@ -12,7 +12,6 @@ final class RedPacketService {
         }
         $fraction = str_pad($m[2] ?? '', 4, '0');
         $units = ((int)$m[1]) * 10000 + (int)$fraction;
-        if ($units < 1) throw new RuntimeException('金额必须大于0');
         return $units;
     }
     private function decimal(int $units): string {
@@ -31,6 +30,8 @@ final class RedPacketService {
     }
     public function create(int $tenantId, string $chatId, string $telegramUserId, string $amount, int $count): int {
         $total = $this->units($amount);
+        if ($total < 1) throw new RuntimeException('金额必须大于0');
+        if ($count < 1 || $count > 100 || $total < $count) throw new RuntimeException('份数必须为1至100，且每份至少0.0001 U');
         $this->db->beginTransaction();
         try {
             $q=$this->db->prepare('SELECT id, available FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=? FOR UPDATE');
@@ -57,7 +58,7 @@ final class RedPacketService {
             $q->execute([$packetId,$claimerId]); if($q->fetch()) throw new RuntimeException('你已经领取过这个红包');
             $remaining=$this->units((string)$p['remaining_amount']);
             $left=(int)$p['remaining_count'];
-            $amount=$left===1 ? $remaining : random_int(1,max(1,intdiv($remaining,($left))*2));
+            $maxAllowed = $remaining - ($left - 1);\n            $randomMax = min($maxAllowed, max(1, intdiv($remaining, $left) * 2));\n            $amount = $left === 1 ? $remaining : random_int(1, $randomMax);
             $owner=$this->wallet($tenantId,$chatId,(string)$p['owner_telegram_user_id'],true);
             $claimer=$this->wallet($tenantId,$chatId,$claimerId,true);
             $q=$this->db->prepare('INSERT INTO red_packet_claims (red_packet_id,tenant_id,telegram_user_id,amount,claimed_at) VALUES (?,?,?,?,UTC_TIMESTAMP())');
