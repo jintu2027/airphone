@@ -15,8 +15,9 @@ Last updated: 2026-12-31
 - [x] Laravel Telegram webhook endpoint and gated Bot provisioning API
 - [x] Tenant-scoped Bot listing/provisioning/disable APIs and Vue management page
 - [x] Tenant-scoped group listing/enable/disable APIs and Vue management page
-- [x] Observed Telegram member directory, message/callback activity tracking, search and Vue page
-- [x] Member directory clearly distinguishes observed users from a complete Telegram roster
+- [x] Telegram chat_member / my_chat_member join, leave, admin-role and Bot-removal tracking
+- [x] Safe Webhook resync for existing Bots with secret rotation and disabled-on-ambiguous-outcome behavior
+- [x] Member directory distinguishes Telegram-verified membership from message-observed users
 
 ### Platform identity and administration
 - [x] Laravel 12 application, internal Docker preview and production image build
@@ -45,7 +46,7 @@ Last updated: 2026-12-31
 
 ### Frontend and deployment foundation
 - [x] Vue 3 + TypeScript + Vite + Element Plus + Pinia console
-- [x] Login/MFA, tenant, Bot, group, observed-member, admin, role/permission, billing and plan pages
+- [x] Login/MFA, tenant, Bot/Webhook resync, group/member status, admin, role/permission, billing, plan and reconciliation pages
 - [x] Docker Compose validation and Pilot/Laravel production image builds in CI
 - [x] Server deployment guide documents secrets, migrations, scheduler and preview boundaries
 
@@ -54,13 +55,13 @@ Last updated: 2026-12-31
 - [ ] Production-grade HttpOnly cookie/session auth or equivalent XSS-resistant token handling
 - [ ] Enforce mandatory MFA enrollment for all privileged accounts
 - [ ] Tenant suspension/restore, quotas, audit trail and admin activity history
-- [ ] Full Telegram join/leave synchronization, Telegram admin/member role verification and moderation actions
-- [ ] Live Stripe test account/webhook acceptance, payment reconciliation, refunds/disputes and automated insufficient-balance retry
+- [ ] Telegram moderation actions (ban/restrict/promote) and full existing-member roster backfill
+- [ ] Live Stripe test account/webhook acceptance, payment refunds/disputes and external settlement reconciliation
 - [ ] Reconciliation discrepancy workflow with immutable evidence and approved ledger-backed repair (current report is read-only)
 - [ ] Admin adjustment/refund dual control and immutable audit records
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
 - [ ] Rate limits and abuse controls for Telegram user commands and callbacks
-- [x] MySQL 8.4 integration test suite (30 tests, 163 assertions)
+- [x] MySQL 8.4 integration test suite (32 tests, 178 assertions)
 - [ ] Multi-process concurrency stress tests for simultaneous claims, automatic budget reservations and payment webhook replays
 - [ ] Automatic packet budget/concurrency acceptance tests against MySQL 8 and real Telegram groups
 - [ ] Encrypted offsite backups, restore test, retention policy and point-in-time recovery
@@ -80,6 +81,6 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Full GitHub Actions run 52931001048 (https://github.com/jintu2027/airphone/actions/runs/52931001048) passed all six jobs on commit 8378ffa655c5ef64009b31a9804b764582828ef4: Pilot PHP syntax/unit tests, Laravel Composer validation and SQLite feature tests, Laravel production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, and Laravel feature tests against MySQL 8.4.
+Full GitHub Actions run 52932362710 (https://github.com/jintu2027/airphone/actions/runs/52932362710) passed all six jobs on commit e620aa671a4699015a5d04cf82ed77167221ffb1: Pilot PHP syntax/unit tests, Laravel Composer validation and SQLite feature tests, Laravel production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration and Laravel feature tests against MySQL 8.4.
 
-The MySQL 8.4 suite completed 30 tests and 163 assertions. It covers admin/RBAC, Bot and group APIs, webhook processing, automatic packet authorization/budgets/revocation/owner-only resume, SaaS credit/usage/retry, and ledger reconciliation. This is not a multi-process concurrency stress test and does not establish live Telegram/Stripe acceptance, production deployment, backup restore or public cutover.
+The MySQL 8.4 suite completed 32 tests and 178 assertions. It covers admin/RBAC, Bot/Webhook provisioning and resync, Telegram member lifecycle, group management, webhook processing, automatic packet authorization/budgets/revocation/owner-only resume, SaaS credit/usage/retry and ledger reconciliation. This is not a multi-process concurrency stress test and does not establish live Telegram/Stripe acceptance, production deployment, backup restore or public cutover.
