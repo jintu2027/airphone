@@ -29,7 +29,7 @@ docker compose ps
 docker compose logs -f --tail=100 api caddy mysql
 ```
 
-On first boot MySQL creates the schema from backend/database/schema.sql. The SQL init script runs only when the MySQL data volume is empty. Back up data before changing schema or recreating volumes. Never run `docker compose down -v` on a server with real data.
+On first boot MySQL creates the schema from backend/database/schema.sql. The SQL init script runs only when the MySQL data volume is empty. For an existing deployment upgrading to group binding, apply `backend/database/migrations/002_telegram_groups.sql` once with a database administrator before deploying the updated API. Back up data before changing schema or recreating volumes. Never run `docker compose down -v` on a server with real data.
 
 Caddy automatically obtains and renews HTTPS certificates. The DNS record must already resolve to the server and ports 80/443 must be reachable.
 
@@ -61,7 +61,7 @@ curl -fsS https://bot.example.com/health/ready
 docker compose logs --tail=100 api
 ```
 
-In the Telegram group, use `/start`, `/balance`, and `/redpacket 10 5`. Users claim through the inline button. The sender cannot claim their own packet; each Telegram user can claim once per packet.
+Add the bot to your target group and grant it permission to read commands and send messages (administrator access is recommended so Telegram reliably returns member status). A group owner or administrator runs `/bind` in that group. Then use `/balance` and `/redpacket 10 5`. Users claim through the inline button. The sender cannot claim their own packet; each Telegram user can claim once per packet.
 
 ## 7. Backups and operations
 
