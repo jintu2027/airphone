@@ -122,7 +122,7 @@ class LedgerAdjustmentTest extends TestCase
         $this->assertNotNull($eventId);
 
         // Simulate privileged database-level tampering; the hash chain must detect it.
-        $updated = DB::table('admin_audit_events')->where('id', $eventId)->update(['details' => json_encode(['tampered' => true])]);
+        $updated = DB::table('admin_audit_events')->where('id', $eventId)->update(['action' => 'tampered.audit.event']);
         $this->assertSame(1, $updated);
         $result = $service->verifyAuditChain();
         $this->assertFalse($result['valid']);
