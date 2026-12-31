@@ -134,6 +134,85 @@ class TelegramBotController extends Controller
         ], 201);
     }
 
+    public function syncWebhook(Request $request, int $botId): JsonResponse
+    {
+        if (!config('telegram.webhooks_enabled')) {
+            return response()->json(['message' => 'Laravel Webhook 尚未启用，不能更新 Bot Webhook。'], 503);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'bot_token' => ['required', 'string', 'max:512', 'regex:/^\\d{5,15}:[A-Za-z0-9_-]{20,}$/'],
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Bot Token 格式不正确。', 'errors' => $validator->errors()], 422);
+        }
+
+        $query = DB::table('telegram_bots')->where('id', $botId);
+        if (!$request->user()->is_super_admin) {
+            $query->where('tenant_id', (int) $request->attributes->get('tenant_id'));
+        }
+        $bot = $query->first();
+        abort_unless($bot, 404, 'Bot 不存在。');
+
+        $baseUrl = rtrim((string) config('app.url'), '/');
+        if (!str_starts_with($baseUrl, 'https://')) {
+            return response()->json(['message' => 'Webhook 基础地址必须使用 HTTPS。'], 503);
+        }
+
+        $token = trim((string) $request->input('bot_token'));
+        try {
+            $getMe = Http::timeout(10)->asJson()->post("https://api.telegram.org/bot{$token}/getMe");
+        } catch (Throwable) {
+            return response()->json(['message' => '暂时无法连接 Telegram API，请稍后重试。'], 502);
+        }
+
+        if (!$getMe->successful() || !$getMe->json('ok')
+            || $getMe->json('result.username') !== $bot->bot_username) {
+            return response()->json(['message' => 'Bot Token 无效，或与当前 Bot 记录不匹配。'], 422);
+        }
+
+        // Disable delivery while the secret token is being rotated. If Telegram's
+        // response is ambiguous, the Bot remains disabled until an operator retries.
+        DB::table('telegram_bots')->where('id', $botId)->update(['status' => 'disabled']);
+        $headerSecret = bin2hex(random_bytes(24));
+        $webhookUrl = $baseUrl.'/api/telegram/webhook/'.$bot->webhook_path_secret;
+
+        try {
+            $setWebhook = Http::timeout(10)->asJson()->post("https://api.telegram.org/bot{$token}/setWebhook", [
+                'url' => $webhookUrl,
+                'secret_token' => $headerSecret,
+                'allowed_updates' => ['message', 'callback_query', 'chat_member', 'my_chat_member'],
+                'drop_pending_updates' => false,
+            ]);
+        } catch (Throwable) {
+            return response()->json([
+                'message' => '更新 Webhook 的结果不确定。为避免错误鉴权，Bot 已保持停用；请核实 Telegram 状态后重试。',
+                'data' => ['id' => $botId, 'status' => 'disabled'],
+            ], 502);
+        }
+
+        if (!$setWebhook->successful() || !$setWebhook->json('ok')) {
+            return response()->json([
+                'message' => 'Telegram 未确认更新 Webhook。Bot 已保持停用，请检查配置后重试。',
+                'data' => ['id' => $botId, 'status' => 'disabled'],
+            ], 502);
+        }
+
+        DB::table('telegram_bots')->where('id', $botId)->update([
+            'webhook_secret_hash' => hash('sha256', $headerSecret),
+            'status' => 'active',
+        ]);
+
+        return response()->json([
+            'message' => 'Webhook 已更新，已订阅群成员加入/离开和 Bot 群内状态事件。',
+            'data' => [
+                'id' => $botId,
+                'status' => 'active',
+                'membership_updates_enabled' => true,
+            ],
+        ]);
+    }
+
     public function disable(Request $request, int $botId): JsonResponse
     {
         $query = DB::table('telegram_bots')->where('id', $botId);
