@@ -3,7 +3,10 @@
 use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TenantController;
+use App\Http\Controllers\Api\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/telegram/webhook/{pathSecret}', TelegramWebhookController::class)->where('pathSecret', '[a-f0-9]{48}');
 
 Route::get('/health', function () {
     return response()->json([
