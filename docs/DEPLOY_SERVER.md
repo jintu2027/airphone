@@ -31,7 +31,7 @@ docker compose ps
 docker compose logs -f --tail=100 api caddy mysql
 ```
 
-On first boot MySQL initializes from `backend/database/schema.sql`. The SQL init script runs only when the MySQL data volume is empty. For an existing Pilot installation, take and verify a backup, then apply all outstanding Laravel migrations (currently `000001`–`000009`) with `php artisan migrate --force` after starting the Laravel preview service. The migrations detect and reuse existing Pilot tables where applicable. Do not rerun migrations manually and never run `docker compose down -v` on a server with data.
+On first boot MySQL initializes from `backend/database/schema.sql`. The SQL init script runs only when the MySQL data volume is empty. For an existing Pilot installation, take and verify a backup, then apply all outstanding Laravel migrations (currently `000001`–`000010`) with `php artisan migrate --force` after starting the Laravel preview service. The migrations detect and reuse existing Pilot tables where applicable. Do not rerun migrations manually and never run `docker compose down -v` on a server with data.
 
 Caddy obtains and renews HTTPS certificates automatically. DNS must resolve to the server and ports 80/443 must be reachable.
 
@@ -43,7 +43,12 @@ Create a bot with BotFather. Run the provisioning command inside the API contain
 docker compose exec -e BOT_TOKEN='YOUR_BOT_TOKEN' -e TENANT_NAME='Pilot tenant' -e WEBHOOK_BASE_URL='https://bot.example.com' api php /var/www/html/bin/provision_bot.php
 ```
 
-The command validates the token with Telegram, encrypts it in MySQL, creates a random webhook URL path and secret header, then calls setWebhook. Keep the printed webhook URL private.
+The command validates the token with Telegram, encrypts it in MySQL, creates a random webhook URL path and secret header, then calls setWebhook with message, callback_query, chat_member and my_chat_member subscriptions. Keep the printed webhook URL private.
+
+
+### Update existing Bot Webhooks
+
+Existing Bots must be synchronized once to receive Telegram membership lifecycle updates. In the Bot management page, choose 更新 Webhook and re-enter the current BotFather token. The API verifies getMe, rotates the Webhook header secret, registers chat_member / my_chat_member updates and reactivates the Bot only after Telegram confirms setWebhook. If the Telegram result is ambiguous, the Bot remains disabled; verify the webhook state and retry the operation. Never paste Bot Tokens into support chats or logs.
 
 ## 5. Pilot U allocation and Telegram verification
 
@@ -81,7 +86,7 @@ Take and verify a MySQL backup first. Confirm the Pilot `tenants` table exists, 
 docker compose --profile laravel exec laravel-api php artisan migrate --force
 ```
 
-The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens, MFA challenges, Telegram groups, wallets, red packets, claims, ledger entries, Telegram update state, Outbox, observed Telegram group member directory, SaaS service wallets/ledger, plans/rates, subscriptions, usage events, payment order records and consent/budget/schedule tables for automatic red packets. Bot updates populate that directory when users send group messages or interact with inline buttons; it is not a complete Telegram member roster and does not detect silent joins/leaves. Existing Pilot tables are detected and reused; the migration reuses the existing `tenants` and `telegram_bots` tables without recreating them. It does not migrate existing records or alter legacy columns. Do not run `migrate:fresh` against the shared Pilot database.
+The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens, MFA challenges, Telegram groups, wallets, red packets, claims, ledger entries, Telegram update state, Outbox, observed/verified Telegram group member state and Bot presence, SaaS service wallets/ledger, plans/rates, subscriptions, usage events, payment order records and consent/budget/schedule tables for automatic red packets. Bot updates populate that directory from messages, inline buttons and chat_member events. Verified join/leave/admin status requires the Bot to be an administrator and its Webhook to subscribe to chat_member updates. Existing Bots must be synchronized once through the Bot page. The system does not backfill a complete historical Telegram roster. If Telegram removes the Bot, the group is automatically disabled; re-add the Bot before re-enabling the group. Existing Pilot tables are detected and reused; the migration reuses the existing `tenants` and `telegram_bots` tables without recreating them. It does not migrate existing records or alter legacy columns. Do not run `migrate:fresh` against the shared Pilot database.
 
 ### Create the first platform administrator
 
@@ -98,7 +103,7 @@ Admin login uses an 8-hour Sanctum bearer token. MFA setup is available through 
 The SaaS billing console exposes service balance, usage and ledger read views. Platform super administrators can create plans, configure per-meter rates and assign plans to tenants. Telegram Update events are metered after successful webhook processing; the billing call is best-effort and cannot block packet processing. Unpriced events are recorded without a debit; insufficient-balance events can be retried after a verified credit. Stripe Checkout is the first top-up provider. Configure `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` in the root server `.env` before using top-ups. In the Stripe Dashboard, register `https://YOUR_DOMAIN/api/payments/stripe/webhook` and subscribe to `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`. Copy the endpoint signing secret into `STRIPE_WEBHOOK_SECRET`. The Laravel container receives these values through Compose. Checkout creation uses an idempotency key; only a valid signed Stripe event with matching order ID, currency and amount credits the SaaS service ledger. Start with Stripe test keys and complete test-mode webhook acceptance before switching to live keys. Do not manually edit service balances in SQL; use the ledger-backed service and complete Stripe test-mode webhook acceptance before live payment use.\n\n
 ### Consent-based automatic red packets
 
-The automatic packet tables are migration 000009. The scheduler service is included in the Laravel profile; verify it is running:
+The automatic packet tables are migration 000009; verified member status and Bot presence fields are migration 000010. The scheduler service is included in the Laravel profile; verify it is running:
 
 - docker compose --profile laravel ps laravel-scheduler
 - docker compose --profile laravel logs -f laravel-scheduler
@@ -111,7 +116,17 @@ After the Bot is bound to a group and the Telegram user has an internal U wallet
 - /autostop
 - /autoresume SCHEDULE_ID
 
-The example authorizes a single-packet cap of 2 U, daily budget of 4 U and lifetime budget of 6 U, then schedules 2 U / 2 shares every 60 minutes for up to 24 hours. The user's U is frozen only when each scheduled packet is actually created; the schedule pauses if the available wallet balance is insufficient. /autostop revokes that user's authorization and cancels their pending schedules. Only the original Telegram user can resume their paused schedule. Do not enable this for production groups until MySQL concurrency tests, budget boundary tests and real Telegram acceptance have passed.
+The example authorizes a single-packet cap of 2 U, daily budget of 4 U and lifetime budget of 6 U, then schedules 2 U / 2 shares every 60 minutes for up to 24 hours. The user's U is frozen only when each scheduled packet is actually created; the schedule pauses if the available wallet balance is insufficient. /autostop revokes that user's authorization and cancels their pending schedules. Only the original Telegram user can resume their paused schedule. SQLite and MySQL 8.4 feature suites cover the budget and authorization flows. Do not enable this for production groups until multi-process concurrency stress tests and real Telegram acceptance have passed.
+
+
+### Read-only ledger reconciliation
+
+Run the full read-only reconciliation from the Laravel container:
+
+- docker compose --profile laravel exec laravel-api php artisan ledger:reconcile
+- docker compose --profile laravel exec laravel-api php artisan ledger:reconcile --limit=5000
+
+The limit is a batch size; the service scans all records in bounded batches. A platform super administrator can also use the 账务对账 page or GET /api/admin/operations/reconciliation?limit=5000. The report checks group U and SaaS wallet balances against their ledgers, packet claims/refunds/freeze totals, usage debits, payment credits and operational queues. It does not automatically repair balances or resend unknown Telegram messages. See docs/RECONCILIATION.md before investigating a discrepancy.
 
 The Vue admin app can be built locally:
 
@@ -158,6 +173,6 @@ The script creates a local compressed dump only. Encrypt it and copy it to indep
 
 ## Current limitations
 
-This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production cookie/session auth, mandatory MFA enforcement, administrator/role management UI, full Telegram member status synchronization/moderation, payment provider integration, top-up settlement and payment webhook verification, automatic packet MySQL concurrency and live Telegram acceptance, admin audit/dual control, MySQL concurrency testing, backup restore/PITR and a tested deployment/rollback plan.
+This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production cookie/session auth, mandatory MFA enforcement, administrator/role management UI, Telegram moderation actions and full historical member roster backfill, live Stripe test-mode acceptance/refunds/disputes, automatic packet multi-process concurrency and live Telegram acceptance, admin audit/dual control and concurrency stress testing, backup restore/PITR and a tested deployment/rollback plan.
 
 U is an internal group ledger unit only. It is not USDT, redeemable or withdrawable. Do not use this system to custody or transfer real funds.
