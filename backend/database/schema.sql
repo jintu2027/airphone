@@ -61,8 +61,10 @@ CREATE TABLE IF NOT EXISTS red_packets (
  total_count INT UNSIGNED NOT NULL,
  remaining_count INT UNSIGNED NOT NULL,
  status ENUM('active','completed','expired','cancelled') NOT NULL,
+ idempotency_key VARCHAR(160) NULL,
  created_at DATETIME NOT NULL,
  updated_at DATETIME NULL,
+ UNIQUE KEY uq_packet_idempotency(tenant_id,idempotency_key),
  KEY idx_packet_chat_status(tenant_id,chat_id,status),
  CONSTRAINT fk_packet_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id)
 ) ENGINE=InnoDB;
@@ -100,7 +102,12 @@ CREATE TABLE IF NOT EXISTS telegram_updates (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  bot_id BIGINT UNSIGNED NOT NULL,
  update_id BIGINT UNSIGNED NOT NULL,
+ status ENUM('received','processing','processed','failed') NOT NULL DEFAULT 'received',
+ attempts INT UNSIGNED NOT NULL DEFAULT 0,
+ processed_at DATETIME NULL,
+ last_error VARCHAR(1000) NULL,
  received_at DATETIME NOT NULL,
+ updated_at DATETIME NOT NULL,
  UNIQUE KEY uq_bot_update(bot_id,update_id),
  CONSTRAINT fk_update_bot FOREIGN KEY(bot_id) REFERENCES telegram_bots(id)
 ) ENGINE=InnoDB;
