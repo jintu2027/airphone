@@ -2,73 +2,72 @@
 
 当前开发分支：`bootstrap/minimal`
 
-## 当前可运行范围
+## 已有 Pilot 功能
 
-此分支已包含一个可部署的 PHP 8.3 + MySQL 8.4 + Redis + Caddy HTTPS pilot slice：
+此分支包含 PHP 8.3 + MySQL 8.4 + Redis + Caddy HTTPS Pilot：
 
-- Telegram Bot Webhook 的路径与 Header Secret 双重校验
+- Telegram Bot Webhook 路径与 Header Secret 双重校验
 - Bot Token 使用 sodium secretbox 加密存储
-- `/start`、`/balance`、`/redpacket 金额 份数` 命令
-- Inline button 红包领取回调
-- U 余额冻结、领取转账、唯一领取约束及账本记录
-- Telegram Webhook received/processing/processed/failed 状态、失败重试和超时租约回收
-- Telegram 消息持久化 Outbox，worker 发送；网络结果不确定时标记 unknown，不盲目重发
-- 红包创建与领取幂等，避免 webhook 重放导致重复扣款/重复入账
-- 红包默认24小时过期，未领取冻结余额自动退款 worker
-- 红包结束时记录最低领取金额候选人，同金额按最早领取时间优先
-- Docker Compose + Caddy 自动 HTTPS
-- Bot CLI 初始化和操作员 U 额度分配 CLI
+- `/start`、`/balance`、`/redpacket 金额 份数`、`/cancelpacket 红包ID`
+- Inline button 红包领取、唯一领取约束
+- U 余额冻结、领取转账、退款和 Ledger 记录
+- Webhook 幂等状态机、红包创建/领取幂等
+- 红包过期退款、最小领取者下一轮候选
+- 持久化 Telegram Outbox；发送结果不确定时标记 unknown，不盲目重发
+- Docker Compose、MySQL、Redis、Caddy 自动 HTTPS
 
-**这不是完整的多租户 SaaS 成品。** 当前缺少生产级管理员认证/RBAC/MFA、租户/管理员完整网页、充值支付、SaaS 用量计费、自动红包、后台审计和生产恢复自动化。不要用于托管真实资金。
+## Laravel 12 管理 API
 
-## Laravel 12 后端迁移
+`backend/laravel` 已加入 Laravel 12 应用，并通过 Laravel Service Container 将既有 `Airphone\\RedPacketService` 绑定到 Laravel 当前 PDO 句柄。已加入：
 
-`backend/laravel` 已加入 Laravel 12 应用骨架，现有 `Airphone\\RedPacketService` 已通过 Laravel Service Container 绑定到 Laravel 当前 PDO 连接，避免创建第二条独立数据库连接。该服务仍复用 Pilot 的 MySQL 表结构和事务逻辑；迁移测试与生产切换必须等 CI、数据库集成和并发测试完成后再进行。Laravel 预览服务不会自动替换 Pilot API。
+- Sanctum Bearer Token 管理员登录、登出、个人资料，令牌有效期 8 小时
+- 登录与 MFA 验证限流
+- TOTP MFA 密钥设置、启用、停用、一次性恢复码
+- MFA challenge 5 分钟过期、最多 5 次尝试、恢复码单次使用
+- CLI-only 管理员创建，不开放公开注册
+- 租户管理 API、租户上下文校验和基础 RBAC 角色/权限表
+- 租户管理员不能跨租户读取数据
+- Laravel 数据库迁移和 Feature Tests
 
-启动预览：
+Laravel API 当前仍是内部预览服务；必须先完成最新 CI、数据库集成/并发验收和安全检查，才考虑切换公网入口。
 
-```bash
-docker compose --profile laravel up -d --build laravel-api
-```
+## Vue 3 管理控制台
 
-## Vue 3 管理端
+`frontend` 使用 Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router，包含：
 
-`frontend` 已加入 Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router 管理端基础项目，包含总览、租户管理、Telegram Bot 页面入口。总览会请求 `/api/health`。租户与 Bot 页面目前是明确标注的开发占位页，不代表相关后端 API 已完成。
+- 管理员登录和 MFA 二次验证页面
+- 登录态路由保护、Bearer Token 和租户上下文请求头
+- 平台总览与 API 健康状态
+- 已连接真实 API 的租户列表/创建页面
+- MFA 设置、确认、停用和恢复码展示页面
+- Telegram Bot 页面目前仍是明确标注的占位页
 
 本地开发：
 
 ```bash
 cd frontend
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-生产构建与类型检查：
+生产构建/类型检查：
 
 ```bash
 npm run build
 ```
 
-可通过 `VITE_API_BASE_URL` 设置 API 基础地址（默认 `/api`）。
+可用 `VITE_API_BASE_URL` 设置 API 基础地址（默认 `/api`）。
 
 ## 服务器部署
 
-完整步骤见 [docs/DEPLOY_SERVER.md](docs/DEPLOY_SERVER.md)。公网目前仍使用已验收范围内的 Pilot API；Laravel 和 Vue 管理端尚未切换为正式生产入口。
+完整步骤见 [docs/DEPLOY_SERVER.md](docs/DEPLOY_SERVER.md)。公网目前仍使用 Pilot API；Laravel API 和 Vue 管理端尚未切换为正式生产入口。
 
-快速开始：
-
-```bash
-git clone --depth 1 --branch bootstrap/minimal https://github.com/jintu2027/airphone.git
-cd airphone
-cp .env.example .env
-# 编辑 .env：设置域名、数据库密码、独立 APP_ENCRYPTION_KEY
-docker compose up -d --build
-```
-
-## 账务边界
+## 账务与安全边界
 
 - 群内 U 是内部记账单位，不代表 USDT，不支持提现或现金兑换。
 - 群内 U 账本与 SaaS 服务余额必须完全隔离。
 - 金额使用 DECIMAL(20,4)，业务代码禁止浮点运算。
-- 所有余额变动应通过账本记录和数据库事务。
+- 所有余额变动必须通过账本记录和数据库事务。
 - 不得提交真实 Bot Token、支付凭据、私钥或服务器 .env。
+- 不要用于托管真实资金；MFA、RBAC 和管理 API 虽已进入代码，但仍需完整安全审计、部署验收和灾备演练。
