@@ -224,7 +224,7 @@ final class TelegramBot {
         }
 
         try {
-            $lock = $this->lockClause();
+            $lock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
             $tenantQuery = $this->db->prepare('SELECT status FROM tenants WHERE id=?'.$lock);
             $tenantQuery->execute([(int) $this->bot['tenant_id']]);
             $tenant = $tenantQuery->fetch();
