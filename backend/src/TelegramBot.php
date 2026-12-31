@@ -166,7 +166,7 @@ final class TelegramBot {
                     return;
                 }
                 try {
-                    (new AutoRedPacketService($this->db,$this->redPackets))->resume((int)$this->bot['tenant_id'],(int)$matches[1]);
+                    (new AutoRedPacketService($this->db,$this->redPackets))->resume((int)$this->bot['tenant_id'],(int)$matches[1],$userId);
                     $this->send($chatId,'自动红包计划已恢复。');
                 } catch (\Throwable $e) {
                     $this->send($chatId,$e->getMessage());
