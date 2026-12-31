@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
 class TenantController extends Controller
 {
@@ -36,11 +37,35 @@ class TenantController extends Controller
             ], 422);
         }
 
-        $tenant = Tenant::query()->create([
-            'name' => trim((string) $request->input('name')),
-            'status' => 'active',
-            'created_at' => now(),
-        ]);
+        $tenant = DB::transaction(function () use ($request): Tenant {
+            $tenant = Tenant::query()->create([
+                'name' => trim((string) $request->input('name')),
+                'status' => 'active',
+                'created_at' => now(),
+            ]);
+
+            $planId = DB::table('service_plans')->where('code', 'pay-as-you-go')->value('id');
+            abort_unless($planId, 503, 'SaaS 服务套餐尚未初始化。');
+
+            DB::table('tenant_service_wallets')->insert([
+                'tenant_id' => $tenant->id,
+                'currency' => 'USD',
+                'balance' => '0.0000',
+                'status' => 'active',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('tenant_subscriptions')->insert([
+                'tenant_id' => $tenant->id,
+                'plan_id' => $planId,
+                'status' => 'active',
+                'starts_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $tenant;
+        });
 
         return response()->json([
             'data' => [
