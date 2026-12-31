@@ -10,3 +10,6 @@ ALTER TABLE telegram_updates
 ALTER TABLE red_packets
   ADD COLUMN idempotency_key VARCHAR(160) NULL AFTER status,
   ADD UNIQUE KEY uq_packet_idempotency (tenant_id, idempotency_key);
+
+-- Updates recorded by the pre-state-machine pilot were already handled; do not replay them.
+UPDATE telegram_updates SET status='processed', processed_at=received_at WHERE status='received' AND attempts=0;
