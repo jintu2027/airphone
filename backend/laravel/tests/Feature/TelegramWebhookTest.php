@@ -109,6 +109,99 @@ class TelegramWebhookTest extends TestCase
         ]);
     }
 
+    public function test_authenticated_chat_member_update_flows_through_webhook_and_verifies_membership(): void
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Membership Webhook Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $pathSecret = str_repeat('d', 48);
+        $headerSecret = str_repeat('e', 48);
+        $botId = DB::table('telegram_bots')->insertGetId([
+            'tenant_id' => $tenantId,
+            'bot_username' => 'membership_webhook_bot',
+            'bot_token_encrypted' => 'not-used-by-webhook',
+            'webhook_path_secret' => $pathSecret,
+            'webhook_secret_hash' => hash('sha256', $headerSecret),
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $chatId = '-1001234567899';
+        DB::table('telegram_groups')->insert([
+            'tenant_id' => $tenantId,
+            'bot_id' => $botId,
+            'chat_id' => $chatId,
+            'title' => 'Membership Webhook Group',
+            'status' => 'active',
+            'bound_by_telegram_user_id' => '123456789',
+            'bound_at' => now(),
+        ]);
+
+        $planId = DB::table('service_plans')->insertGetId([
+            'code' => 'membership-webhook-payg',
+            'name' => 'Membership Webhook PAYG',
+            'currency' => 'USD',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('tenant_service_wallets')->insert([
+            'tenant_id' => $tenantId,
+            'currency' => 'USD',
+            'balance' => '1.0000',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('tenant_subscriptions')->insert([
+            'tenant_id' => $tenantId,
+            'plan_id' => $planId,
+            'status' => 'active',
+            'starts_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $headerSecret)
+            ->postJson('/api/telegram/webhook/'.$pathSecret, [
+                'update_id' => 987656,
+                'chat_member' => [
+                    'chat' => ['id' => $chatId, 'type' => 'supergroup', 'title' => 'Membership Webhook Group'],
+                    'from' => ['id' => 123456789, 'is_bot' => false],
+                    'old_chat_member' => [
+                        'user' => ['id' => 22334455, 'is_bot' => false, 'first_name' => 'Taylor'],
+                        'status' => 'left',
+                    ],
+                    'new_chat_member' => [
+                        'user' => ['id' => 22334455, 'is_bot' => false, 'first_name' => 'Taylor'],
+                        'status' => 'member',
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseHas('telegram_group_members', [
+            'tenant_id' => $tenantId,
+            'chat_id' => $chatId,
+            'telegram_user_id' => '22334455',
+            'member_status' => 'member',
+            'is_member' => true,
+            'membership_verified' => true,
+        ]);
+        $this->assertDatabaseHas('telegram_updates', [
+            'bot_id' => $botId,
+            'update_id' => 987656,
+            'status' => 'processed',
+        ]);
+        $this->assertDatabaseHas('service_usage_events', [
+            'tenant_id' => $tenantId,
+            'meter_code' => 'telegram_update',
+            'idempotency_key' => 'telegram-update:'.$botId.':987656',
+        ]);
+    }
+
     public function test_webhook_rejects_an_invalid_secret_header(): void
     {
         $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'wrong-secret')
