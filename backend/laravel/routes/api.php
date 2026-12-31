@@ -65,6 +65,11 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::post('/billing/usage/{eventId}/retry', [ServiceBillingController::class, 'retryUsage'])->middleware('permission:billing.manage');
     Route::get('/billing/payments', [ServiceBillingController::class, 'payments'])->middleware('permission:billing.view');
     Route::get('/operations/reconciliation', [OperationsController::class, 'reconciliation'])->middleware('super-admin');
+    Route::get('/operations/ledger-adjustments', [LedgerAdjustmentController::class, 'index'])->middleware('super-admin');
+    Route::post('/operations/ledger-adjustments', [LedgerAdjustmentController::class, 'store'])->middleware('super-admin');
+    Route::post('/operations/ledger-adjustments/{requestId}/approve', [LedgerAdjustmentController::class, 'approve'])->middleware('super-admin');
+    Route::post('/operations/ledger-adjustments/{requestId}/reject', [LedgerAdjustmentController::class, 'reject'])->middleware('super-admin');
+    Route::get('/operations/audit-chain/verify', [LedgerAdjustmentController::class, 'verifyAuditChain'])->middleware('super-admin');
     Route::get('/billing/plans', [ServicePlanController::class, 'index'])->middleware('super-admin');
     Route::post('/billing/plans', [ServicePlanController::class, 'store'])->middleware('super-admin');
     Route::put('/billing/plans/{planId}/rates/{meterCode}', [ServicePlanController::class, 'upsertRate'])->middleware('super-admin');
