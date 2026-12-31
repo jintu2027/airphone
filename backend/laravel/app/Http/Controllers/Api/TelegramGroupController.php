@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+
+final class TelegramGroupController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $walletCounts = DB::table('user_wallets')
+            ->select('tenant_id', 'chat_id', DB::raw('COUNT(*) AS wallet_users'))
+            ->groupBy('tenant_id', 'chat_id');
+
+        $query = DB::table('telegram_groups as groups')
+            ->join('telegram_bots as bots', 'bots.id', '=', 'groups.bot_id')
+            ->leftJoinSub($walletCounts, 'wallet_counts', function ($join): void {
+                $join->on('wallet_counts.tenant_id', '=', 'groups.tenant_id')
+                    ->on('wallet_counts.chat_id', '=', 'groups.chat_id');
+            })
+            ->select([
+                'groups.id',
+                'groups.tenant_id',
+                'groups.bot_id',
+                'groups.chat_id',
+                'groups.title',
+                'groups.status',
+                'groups.bound_at',
+                'bots.bot_username',
+            ])
+            ->selectRaw('COALESCE(wallet_counts.wallet_users, 0) AS wallet_users')
+            ->orderByDesc('groups.bound_at');
+
+        if (!$request->user()->is_super_admin) {
+            $query->where('groups.tenant_id', (int) $request->attributes->get('tenant_id'));
+        } elseif ($request->filled('tenant_id')) {
+            $query->where('groups.tenant_id', (int) $request->input('tenant_id'));
+        }
+
+        return response()->json(['data' => $query->paginate(25)]);
+    }
+
+    public function updateStatus(Request $request, int $groupId): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'status' => ['required', 'in:active,disabled'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['message' => '群组状态无效。', 'errors' => $validator->errors()], 422);
+        }
+
+        $query = DB::table('telegram_groups')->where('id', $groupId);
+        if (!$request->user()->is_super_admin) {
+            $query->where('tenant_id', (int) $request->attributes->get('tenant_id'));
+        }
+
+        $updated = $query->update(['status' => $request->string('status')->toString()]);
+        abort_if($updated === 0, 404, '群组不存在或状态未变化。');
+
+        return response()->json(['message' => '群组状态已更新。']);
+    }
+}
