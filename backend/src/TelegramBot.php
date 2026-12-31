@@ -192,6 +192,14 @@ final class TelegramBot {
                 }
             }
         }
+
+        if (isset($update['chat_member'])) {
+            $this->processChatMemberUpdate($update['chat_member'], $updateId);
+        }
+
+        if (isset($update['my_chat_member'])) {
+            $this->processMyChatMemberUpdate($update['my_chat_member']);
+        }
     }
 
 
@@ -208,12 +216,56 @@ final class TelegramBot {
         $firstName=isset($from['first_name']) ? substr((string)$from['first_name'],0,255) : null;
         $lastName=isset($from['last_name']) ? substr((string)$from['last_name'],0,255) : null;
         if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            $sql="INSERT INTO telegram_group_members (tenant_id,group_id,chat_id,telegram_user_id,username,first_name,last_name,is_bot,first_seen_at,last_seen_at,last_update_id) VALUES (?,?,?,?,?,?,?,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?) ON CONFLICT(tenant_id,chat_id,telegram_user_id) DO UPDATE SET group_id=excluded.group_id,username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,last_seen_at=CURRENT_TIMESTAMP,last_update_id=excluded.last_update_id";
+            $sql="INSERT INTO telegram_group_members (tenant_id,group_id,chat_id,telegram_user_id,username,first_name,last_name,is_bot,member_status,is_member,is_admin,membership_verified,joined_at,first_seen_at,last_seen_at,last_update_id) VALUES (?,?,?,?,?,?,?,0,'observed',1,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?) ON CONFLICT(tenant_id,chat_id,telegram_user_id) DO UPDATE SET group_id=excluded.group_id,username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,joined_at=CASE WHEN telegram_group_members.is_member=0 THEN CURRENT_TIMESTAMP ELSE COALESCE(telegram_group_members.joined_at,CURRENT_TIMESTAMP) END,member_status=CASE WHEN telegram_group_members.is_member=0 THEN 'observed' ELSE telegram_group_members.member_status END,is_admin=CASE WHEN telegram_group_members.is_member=0 THEN 0 ELSE telegram_group_members.is_admin END,membership_verified=CASE WHEN telegram_group_members.is_member=0 THEN 0 ELSE telegram_group_members.membership_verified END,is_member=1,left_at=NULL,last_seen_at=CURRENT_TIMESTAMP,last_update_id=excluded.last_update_id";
         } else {
-            $sql="INSERT INTO telegram_group_members (tenant_id,group_id,chat_id,telegram_user_id,username,first_name,last_name,is_bot,first_seen_at,last_seen_at,last_update_id) VALUES (?,?,?,?,?,?,?,0,UTC_TIMESTAMP(),UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE group_id=VALUES(group_id),username=VALUES(username),first_name=VALUES(first_name),last_name=VALUES(last_name),last_seen_at=UTC_TIMESTAMP(),last_update_id=VALUES(last_update_id)";
+            $sql="INSERT INTO telegram_group_members (tenant_id,group_id,chat_id,telegram_user_id,username,first_name,last_name,is_bot,member_status,is_member,is_admin,membership_verified,joined_at,first_seen_at,last_seen_at,last_update_id) VALUES (?,?,?,?,?,?,?,0,'observed',1,0,0,UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE group_id=VALUES(group_id),username=VALUES(username),first_name=VALUES(first_name),last_name=VALUES(last_name),joined_at=IF(is_member=0,UTC_TIMESTAMP(),COALESCE(joined_at,UTC_TIMESTAMP())),member_status=IF(is_member=0,'observed',member_status),is_admin=IF(is_member=0,0,is_admin),membership_verified=IF(is_member=0,0,membership_verified),is_member=1,left_at=NULL,last_seen_at=UTC_TIMESTAMP(),last_update_id=VALUES(last_update_id)";
         }
         $q=$this->db->prepare($sql);
         $q->execute([(int)$this->bot['tenant_id'],(int)$group['id'],$chatId,$userId,$username,$firstName,$lastName,$updateId]);
+    }
+
+    private function processChatMemberUpdate(array $event, int $updateId): void {
+        $chatId=(string)($event['chat']['id'] ?? '');
+        $newMember=$event['new_chat_member'] ?? [];
+        $user=$newMember['user'] ?? [];
+        $userId=(string)($user['id'] ?? '');
+        if ($chatId==='' || $userId==='' || !$this->groupBound($chatId)) return;
+
+        $this->rememberGroupMember($chatId,$user,$updateId);
+        if (($user['is_bot'] ?? false) === true) return;
+
+        $oldMember=$event['old_chat_member'] ?? [];
+        $newStatus=(string)($newMember['status'] ?? 'unknown');
+        $oldIsMember=$this->isTelegramMember($oldMember);
+        $isMember=$this->isTelegramMember($newMember);
+        $isAdmin=in_array($newStatus,['creator','administrator'],true);
+        $nowSql=$this->nowExpression();
+        $joinedAt=$isMember
+            ? ($oldIsMember ? "COALESCE(joined_at,{$nowSql})" : $nowSql)
+            : 'joined_at';
+        $leftAt=$isMember ? 'NULL' : ($oldIsMember ? $nowSql : 'left_at');
+
+        $q=$this->db->prepare("UPDATE telegram_group_members SET member_status=?,is_member=?,is_admin=?,membership_verified=1,joined_at={$joinedAt},left_at={$leftAt},membership_updated_at={$nowSql} WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?");
+        $q->execute([$newStatus,$isMember?1:0,$isAdmin?1:0,(int)$this->bot['tenant_id'],$chatId,$userId]);
+    }
+
+    private function processMyChatMemberUpdate(array $event): void {
+        $chatId=(string)($event['chat']['id'] ?? '');
+        if ($chatId==='') return;
+
+        $newMember=$event['new_chat_member'] ?? [];
+        $status=(string)($newMember['status'] ?? 'unknown');
+        $isMember=$this->isTelegramMember($newMember);
+        $nowSql=$this->nowExpression();
+        $groupStatus=$isMember ? 'status' : "'disabled'";
+        $q=$this->db->prepare("UPDATE telegram_groups SET status={$groupStatus},bot_member_status=?,bot_status_updated_at={$nowSql} WHERE tenant_id=? AND bot_id=? AND chat_id=?");
+        $q->execute([$status,(int)$this->bot['tenant_id'],(int)$this->bot['id'],$chatId]);
+    }
+
+    private function isTelegramMember(array $member): bool {
+        $status=(string)($member['status'] ?? '');
+        if (in_array($status,['member','administrator','creator'],true)) return true;
+        return $status==='restricted' && (bool)($member['is_member'] ?? false);
     }
 
     private function groupBound(string $chatId): bool {
