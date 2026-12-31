@@ -71,7 +71,7 @@ final class RedPacketService {
 
             if ($ownsTransaction) $this->db->commit();
             return $packetId;
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($ownsTransaction && $this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
