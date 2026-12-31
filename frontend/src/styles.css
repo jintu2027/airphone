@@ -72,3 +72,7 @@ h1 { margin: 0; color: #172235; font-size: 25px; font-weight: 700; }
 .recovery-card { margin-top: 20px; }
 .recovery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 18px 0; }
 .recovery-grid code { padding: 10px 12px; border-radius: 7px; background: #f4f6fa; color: #273650; font-size: 13px; }
+
+
+.full-width { width: 100%; }
+.muted { color: #a1aab7; }
