@@ -150,3 +150,35 @@ jobs:
         run: docker compose --profile laravel config --quiet
       - name: Validate Caddy production configuration
         run: docker run --rm -v "${{ github.workspace }}/infra/Caddyfile:/etc/caddy/Caddyfile:ro" -e DOMAIN=example.test caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
+  release-package:
+    needs: [php-lint, container-build, laravel-12, mysql-integration, frontend-build, compose-config]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Create clean deployment source archive
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git archive --format=zip --prefix=airphone/ "${GITHUB_SHA}" > dist/airphone-deployment.zip
+          printf '%s\\n' "${GITHUB_SHA}" > dist/BUILD_COMMIT.txt
+          cp SERVER_DEPLOYMENT_CN.md dist/SERVER_DEPLOYMENT_CN.md
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("dist/airphone-deployment.zip", "a", compression=zipfile.ZIP_DEFLATED) as archive:
+              archive.write("dist/BUILD_COMMIT.txt", "airphone/BUILD_COMMIT.txt")
+              archive.write("SERVER_DEPLOYMENT_CN.md", "airphone/SERVER_DEPLOYMENT_CN.md")
+          PY
+          (cd dist && sha256sum airphone-deployment.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airphone-deployment-bundle
+          path: |
+            dist/airphone-deployment.zip
+            dist/BUILD_COMMIT.txt
+            dist/SERVER_DEPLOYMENT_CN.md
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
