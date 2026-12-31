@@ -1,13 +1,13 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Airphone\\RedPacketService;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
+use Airphone\RedPacketService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use PDO;
 use RuntimeException;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class RedPacketLifecycleTest extends TestCase
 {
