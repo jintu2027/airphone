@@ -176,6 +176,29 @@ The script creates a local compressed dump only. Encrypt it and copy it to indep
 - Monitor Caddy, API, MySQL and worker logs.
 - Complete MySQL row-lock concurrency tests, ledger reconciliation, security review, secrets rotation, offsite backups, disaster recovery and live Telegram acceptance before production.
 
+### Application rollback and database compatibility
+
+For every release, record the exact Git commit SHA, the database migration version before/after deployment, and a verified pre-deploy backup. Keep the previous known-good commit available.
+
+If a release has an application-only regression and the current schema remains backward-compatible with the previous code, roll back the application containers to the recorded commit:
+
+```bash
+git fetch origin
+git checkout KNOWN_GOOD_COMMIT_SHA
+docker compose build api outbox-worker
+docker compose up -d --no-deps api outbox-worker
+```
+
+If the Laravel profile is in use, rebuild and restart its services too:
+
+```bash
+docker compose --profile laravel build laravel-api laravel-scheduler
+docker compose --profile laravel up -d --no-deps laravel-api laravel-scheduler
+docker compose ps
+```
+
+This is an application rollback only. Do not assume a previous application version is compatible with a newer database schema. Laravel migrations are not automatically reversed; never run `migrate:rollback` or `migrate:fresh` as an emergency shortcut. If the schema/data must also be rolled back, quiesce all writers and restore the matching pre-deploy database backup using the guarded restore procedure above. Verify application health, migration state, audit-chain integrity and read-only ledger reconciliation before reopening traffic. This rollback procedure still requires a staging rehearsal with the exact release pair before production use.
+
 ## Current limitations
 
 This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production rollout verification of mandatory MFA and RBAC, full historical Telegram member-roster backfill, live Stripe test-mode acceptance and a separately approved refund/dispute workflow, live Telegram group acceptance, full Outbox reconciliation/manual-resend UI, immutable/offsite-anchored audit retention, encrypted offsite backup restore/PITR, security review and a tested deployment/rollback plan.
