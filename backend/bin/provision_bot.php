@@ -37,10 +37,9 @@ try {
     $q->execute([$tenantName]); $tenantId=(int)$db->lastInsertId();
     $q=$db->prepare("INSERT INTO telegram_bots (tenant_id,bot_username,bot_token_encrypted,webhook_path_secret,webhook_secret_hash,status,created_at) VALUES (?,?,?,?,?,'active',UTC_TIMESTAMP())");
     $q->execute([$tenantId,$me['username'],$encrypted,$pathSecret,hash('sha256',$headerSecret)]);
-    $db->commit();
-
     $webhookUrl=$base.'/telegram/webhook/'.$pathSecret;
     requestTelegram($token,'setWebhook',['url'=>$webhookUrl,'secret_token'=>$headerSecret,'allowed_updates'=>['message','callback_query'],'drop_pending_updates'=>false]);
+    $db->commit();
     echo "Bot provisioned: @{$me['username']}\n";
     echo "Tenant ID: {$tenantId}\n";
     echo "Webhook URL: {$webhookUrl}\n";
