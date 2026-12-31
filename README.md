@@ -21,7 +21,7 @@
 
 **这不是完整的多租户 SaaS 成品。** 当前缺少租户/管理员网页、充值支付、SaaS 用量计费、自动红包、后台审计/MFA、完整并发测试和生产恢复自动化。不要用于托管真实资金。
 
-## 服务器部署
+## Laravel 12 迁移预览\n\n正式 Laravel 12 后端已加入 `backend/laravel`，当前仅作为并行预览，不会自动替换 Pilot API。待业务服务、认证和迁移完成后再切换公网入口。启动预览：`docker compose --profile laravel up -d --build laravel-api`。\n\n## 服务器部署
 
 完整步骤见 [docs/DEPLOY_SERVER.md](docs/DEPLOY_SERVER.md)。
 
