@@ -1,0 +1,134 @@
+<?php
+
+namespace Tests\Feature;
+
+use Airphone\AutoRedPacketService;
+use Airphone\RedPacketService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use PDO;
+use Tests\TestCase;
+
+class AutoRedPacketTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_explicit_authorization_and_budgets_gate_scheduled_packet_creation_atomically(): void
+    {
+        [$tenantId, $chatId, $userId] = $this->createBoundGroup('10.0000');
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new AutoRedPacketService($pdo, new RedPacketService($pdo));
+
+        $service->authorize($tenantId, $chatId, $userId, '2.0000', '4.0000', '6.0000', 'UTC');
+        $scheduleId = $service->schedule($tenantId, $chatId, $userId, '2.0000', 2, 1, 2);
+        DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
+            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+
+        $this->assertSame(1, $service->runDue());
+        $this->assertDatabaseCount('red_packets', 1);
+        $this->assertDatabaseCount('telegram_outbox', 1);
+        $this->assertDatabaseHas('auto_red_packet_runs', ['schedule_id' => $scheduleId, 'status' => 'completed']);
+        $this->assertSame(0, bccomp((string) DB::table('user_wallets')->where('tenant_id', $tenantId)->where('telegram_user_id', $userId)->value('available'), '8.0000', 4));
+        $this->assertSame(0, bccomp((string) DB::table('user_wallets')->where('tenant_id', $tenantId)->where('telegram_user_id', $userId)->value('frozen'), '2.0000', 4));
+        $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('daily_spent'), '2.0000', 4));
+
+        DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
+            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+        $this->assertSame(1, $service->runDue());
+        $this->assertDatabaseCount('red_packets', 2);
+        $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '4.0000', 4));
+
+        DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
+            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+        $this->assertSame(0, $service->runDue());
+        $this->assertDatabaseCount('red_packets', 2);
+        $this->assertSame('active', DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->value('status'));
+        $this->assertGreaterThan(now()->timestamp, strtotime((string) DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->value('next_run_at')));
+    }
+
+    public function test_revoking_authorization_cancels_all_schedules_and_prevents_new_runs(): void
+    {
+        [$tenantId, $chatId, $userId] = $this->createBoundGroup('5.0000');
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new AutoRedPacketService($pdo, new RedPacketService($pdo));
+
+        $service->authorize($tenantId, $chatId, $userId, '1.0000', '2.0000', '5.0000', 'UTC');
+        $scheduleId = $service->schedule($tenantId, $chatId, $userId, '1.0000', 1, 1, 1);
+        $service->revoke($tenantId, $chatId, $userId);
+
+        DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
+            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+        $this->assertSame(0, $service->runDue());
+        $this->assertSame('cancelled', DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->value('status'));
+        $this->assertDatabaseCount('red_packets', 0);
+    }
+
+    public function test_insufficient_u_balance_pauses_schedule_without_spending_budget(): void
+    {
+        [$tenantId, $chatId, $userId] = $this->createBoundGroup('0.5000');
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new AutoRedPacketService($pdo, new RedPacketService($pdo));
+
+        $service->authorize($tenantId, $chatId, $userId, '1.0000', '2.0000', '4.0000', 'UTC');
+        $scheduleId = $service->schedule($tenantId, $chatId, $userId, '1.0000', 1, 1, 1);
+        DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
+            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+
+        $this->assertSame(0, $service->runDue());
+        $this->assertSame('paused', DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->value('status'));
+        $this->assertDatabaseHas('auto_red_packet_runs', ['schedule_id' => $scheduleId, 'status' => 'failed']);
+        $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '0.0000', 4));
+        $this->assertDatabaseCount('red_packets', 0);
+    }
+
+    private function createBoundGroup(string $available): array
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Auto Packet Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $botId = DB::table('telegram_bots')->insertGetId([
+            'tenant_id' => $tenantId,
+            'bot_username' => 'auto_packet_bot_'.$tenantId,
+            'bot_token_encrypted' => 'encrypted-placeholder',
+            'webhook_path_secret' => str_repeat((string) ($tenantId % 9 + 1), 48),
+            'webhook_secret_hash' => hash('sha256', str_repeat('e', 48)),
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $chatId = '-100'.(string)(1234500000 + $tenantId);
+        $userId = (string)(30000 + $tenantId);
+        DB::table('telegram_groups')->insert([
+            'tenant_id' => $tenantId,
+            'bot_id' => $botId,
+            'chat_id' => $chatId,
+            'title' => 'Auto Packet Group',
+            'status' => 'active',
+            'bound_by_telegram_user_id' => $userId,
+            'bound_at' => now(),
+        ]);
+        DB::table('user_wallets')->insert([
+            'tenant_id' => $tenantId,
+            'chat_id' => $chatId,
+            'telegram_user_id' => $userId,
+            'available' => $available,
+            'frozen' => '0.0000',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return [$tenantId, $chatId, $userId];
+    }
+}
