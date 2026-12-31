@@ -27,6 +27,8 @@ jobs:
         run: bash -n deploy/*.sh deploy/tests/*.sh
       - name: Backup archive atomicity test
         run: bash deploy/tests/backup-mysql-test.sh
+      - name: Restore guard and pre-restore backup test
+        run: bash deploy/tests/restore-mysql-test.sh
 
   container-build:
     runs-on: ubuntu-latest
