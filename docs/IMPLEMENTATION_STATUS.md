@@ -14,6 +14,11 @@ Last updated: 2026-12-31
 - [x] Operator-only U credit CLI with ledger entries
 - [x] Laravel 12 application, runtime config, health route and isolated Docker preview
 - [x] Laravel bridge to existing RedPacketService through the active Laravel PDO handle
+- [x] Laravel Telegram webhook endpoint with path/header secret verification and durable update handling
+- [x] Laravel migrations for Telegram groups, U wallets, red packets, claims, ledger, updates and Outbox (reuse existing Pilot tables)
+- [x] Laravel DI injects the shared red packet domain service into Telegram update handling
+- [x] SQLite-compatible webhook update/outbox path for automated feature tests
+- [x] Explicitly gated Laravel Bot provisioning and Caddy path routing; disabled by default
 - [x] Laravel Sanctum administrator Bearer login/logout/profile; 8-hour token expiry
 - [x] Login and MFA challenge rate limits
 - [x] TOTP MFA setup/confirm/disable and encrypted MFA secret storage
@@ -33,8 +38,9 @@ Last updated: 2026-12-31
 - [ ] Enforce MFA enrollment policy for all privileged accounts before production
 - [ ] Admin user/role management UI, custom roles, role assignment and permission matrix
 - [ ] Tenant suspension/restore, tenant detail, quotas and audit trail
-- [ ] Telegram Bot provisioning/management APIs and frontend integration
-- [ ] Group/member management APIs, Telegram membership sync and permission checks
+- [x] Telegram Bot provisioning/management APIs and frontend integration (webhook provisioning stays disabled until the opt-in route cutover)
+- [x] Tenant-scoped Telegram group listing and enable/disable APIs with Vue management page
+- [ ] Telegram membership sync, member-role verification and full membership permission checks
 - [ ] Tenant subscription, payment integration, separate SaaS service-credit ledger and metered billing
 - [ ] Automated red packets, explicit user consent, budget caps and scheduler
 - [ ] Admin adjustment/refund dual control and ledger reconciliation
@@ -55,4 +61,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-The Laravel 12 and Vue CI pipelines have been exercised. A previous complete run passed Laravel feature tests, PHP lint, Pilot unit tests, Pilot Docker build and frontend typecheck/build. Subsequent UI/security refinements are still awaiting the latest branch run. The Laravel production image build was cancelled in an earlier run when a newer commit superseded it, so a full latest green run is still required. No live server deployment, MySQL row-lock concurrency test, real Telegram acceptance test or production cutover is claimed.
+The Laravel 12 and Vue CI pipelines have been exercised. The latest completed verification before the webhook, group-management and ledger-formatting changes passed Laravel feature tests, PHP lint, Pilot unit tests, Pilot Docker build and frontend typecheck/build; the Laravel production image was still building when that run was superseded. A new full run is required after the latest commits. No live server deployment, MySQL row-lock concurrency test, real Telegram acceptance test or production cutover is claimed.
