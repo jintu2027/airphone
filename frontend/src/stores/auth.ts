@@ -11,6 +11,11 @@ export interface AdminProfile {
   mfa_enabled: boolean
 }
 
+export interface LoginResult {
+  requiresMfa: boolean
+  challengeToken?: string
+}
+
 const TOKEN_KEY = 'airphone_admin_token'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -18,11 +23,27 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<AdminProfile | null>(null)
   const isAuthenticated = computed(() => Boolean(token.value))
 
-  async function login(email: string, password: string): Promise<void> {
+  function acceptToken(accessToken: string, profile: AdminProfile): void {
+    token.value = accessToken
+    user.value = profile
+    sessionStorage.setItem(TOKEN_KEY, accessToken)
+  }
+
+  async function login(email: string, password: string): Promise<LoginResult> {
     const { data } = await api.post('/admin/auth/login', { email, password })
-    token.value = data.access_token as string
-    user.value = data.user as AdminProfile
-    sessionStorage.setItem(TOKEN_KEY, token.value)
+    if (data.code === 'MFA_REQUIRED') {
+      return { requiresMfa: true, challengeToken: data.challenge_token as string }
+    }
+    acceptToken(data.access_token as string, data.user as AdminProfile)
+    return { requiresMfa: false }
+  }
+
+  async function verifyMfa(challengeToken: string, code: string): Promise<void> {
+    const { data } = await api.post('/admin/auth/login/mfa', {
+      challenge_token: challengeToken,
+      code,
+    })
+    acceptToken(data.access_token as string, data.user as AdminProfile)
   }
 
   async function loadUser(): Promise<void> {
@@ -35,9 +56,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await api.post('/admin/auth/logout')
     } finally {
-      token.value = null
-      user.value = null
-      sessionStorage.removeItem(TOKEN_KEY)
+      clearSession()
     }
   }
 
@@ -47,5 +66,5 @@ export const useAuthStore = defineStore('auth', () => {
     sessionStorage.removeItem(TOKEN_KEY)
   }
 
-  return { token, user, isAuthenticated, login, loadUser, logout, clearSession }
+  return { token, user, isAuthenticated, login, verifyMfa, loadUser, logout, clearSession }
 })
