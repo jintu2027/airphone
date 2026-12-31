@@ -9,6 +9,7 @@ export interface AdminProfile {
   tenant_id: number | null
   is_super_admin: boolean
   mfa_enabled: boolean
+  permissions: string[]
 }
 
 export interface LoginResult {
