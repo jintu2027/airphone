@@ -253,7 +253,7 @@ class AdminAuthController extends Controller
         ])->withCookie($this->authCookie($token->plainTextToken));
     }
 
-    private function authCookie(string $plainToken): \\Symfony\\Component\\HttpFoundation\\Cookie
+    private function authCookie(string $plainToken): \Symfony\Component\HttpFoundation\Cookie
     {
         $secure = app()->environment('production') || (bool) config('session.secure');
 
@@ -270,7 +270,7 @@ class AdminAuthController extends Controller
         );
     }
 
-    private function clearAuthCookie(): \\Symfony\\Component\\HttpFoundation\\Cookie
+    private function clearAuthCookie(): \Symfony\Component\HttpFoundation\Cookie
     {
         $secure = app()->environment('production') || (bool) config('session.secure');
 

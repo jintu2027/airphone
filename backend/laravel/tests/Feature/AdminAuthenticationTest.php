@@ -73,6 +73,17 @@ class AdminAuthenticationTest extends TestCase
         $this->assertSame([], $user->fresh()->mfa_recovery_codes);
     }
 
+
+    public function test_admin_origin_middleware_rejects_untrusted_browser_origins(): void
+    {
+        $this->withHeader('Origin', 'https://attacker.example.test')
+            ->postJson('/api/admin/auth/login', [
+                'email' => 'nobody@example.test',
+                'password' => 'irrelevant',
+            ])
+            ->assertForbidden();
+    }
+
     public function test_tenant_admin_cannot_access_a_different_tenant_scope(): void
     {
         $tenant = Tenant::query()->create([

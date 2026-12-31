@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Http\\Middleware;
+namespace App\Http\Middleware;
 
 use Closure;
-use Illuminate\\Http\\Request;
-use Symfony\\Component\\HttpFoundation\\Response;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 final class RequireAdminOrigin
 {
@@ -33,7 +33,7 @@ final class RequireAdminOrigin
 
         $allowed = array_filter(array_merge(
             [(string) config('app.url')],
-            array_map('trim', explode(',', (string) env('ADMIN_ALLOWED_ORIGINS', ''))),
+            array_map('trim', explode(',', (string) config('app.admin_allowed_origins', ''))),
         ));
         $normalize = static function (string $value): ?string {
             $parts = parse_url($value);

@@ -5,6 +5,8 @@ return [
     'env' => env('APP_ENV', 'production'),
     'debug' => (bool) env('APP_DEBUG', false),
     'url' => env('APP_URL', 'http://localhost'),
+    'admin_allowed_origins' => env('ADMIN_ALLOWED_ORIGINS', ''),
+    'admin_allow_bearer_tokens' => env('ADMIN_ALLOW_BEARER_TOKENS', false),
     'timezone' => 'UTC',
     'locale' => 'zh_CN',
     'fallback_locale' => 'en',

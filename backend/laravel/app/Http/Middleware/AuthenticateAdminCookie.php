@@ -1,17 +1,23 @@
 <?php
 
-namespace App\\Http\\Middleware;
+namespace App\Http\Middleware;
 
 use Closure;
-use Illuminate\\Contracts\\Encryption\\DecryptException;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Crypt;
-use Symfony\\Component\\HttpFoundation\\Response;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Symfony\Component\HttpFoundation\Response;
 
 final class AuthenticateAdminCookie
 {
     public function handle(Request $request, Closure $next): Response
     {
+        $allowBearer = app()->environment('testing') || (bool) config('app.admin_allow_bearer_tokens', false);
+        if ($request->bearerToken() !== null && !$allowBearer) {
+            $request->headers->remove('Authorization');
+            $request->server->remove('HTTP_AUTHORIZATION');
+        }
+
         if ($request->bearerToken() === null) {
             $encrypted = (string) $request->cookie('airphone_admin_auth', '');
             if ($encrypted !== '') {
