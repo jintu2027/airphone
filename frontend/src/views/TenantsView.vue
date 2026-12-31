@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 
@@ -33,6 +33,34 @@ async function loadTenants(): Promise<void> {
     ElMessage.error(message || '租户列表加载失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function changeTenantStatus(row: TenantRow): Promise<void> {
+  const nextStatus = row.status === 'active' ? 'suspended' : 'active'
+  const action = nextStatus === 'suspended' ? '暂停' : '恢复'
+  try {
+    const result = await ElMessageBox.prompt(
+      `请输入至少 10 个字符的${action}原因。暂停后将阻止新红包和自动红包派发，但已发出的红包仍可领取或撤销。`,
+      `${action}租户：${row.name}`,
+      {
+        inputType: 'textarea',
+        inputValidator: (value: string) => value.trim().length >= 10 || '原因至少需要 10 个字符',
+        confirmButtonText: `确认${action}`,
+        cancelButtonText: '取消',
+        type: nextStatus === 'suspended' ? 'warning' : 'info',
+      },
+    )
+    await api.patch(`/admin/tenants/${row.id}/status`, {
+      status: nextStatus,
+      reason: result.value,
+    })
+    ElMessage.success(`租户已${action}`)
+    await loadTenants()
+  } catch (error: unknown) {
+    if (error === 'cancel' || error === 'close') return
+    const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message
+    ElMessage.error(message || `${action}租户失败`)
   }
 }
 
@@ -79,6 +107,17 @@ onMounted(loadTenants)
         </template>
       </el-table-column>
       <el-table-column prop="created_at" label="创建时间" min-width="190" />
+      <el-table-column v-if="canCreate" label="操作" width="140" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            link
+            :type="row.status === 'active' ? 'warning' : 'success'"
+            @click="changeTenantStatus(row)"
+          >
+            {{ row.status === 'active' ? '暂停租户' : '恢复租户' }}
+          </el-button>
+        </template>
+      </el-table-column>
       <template #empty>
         <el-empty description="暂无租户数据" />
       </template>
