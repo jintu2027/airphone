@@ -60,6 +60,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/billing/overview', [ServiceBillingController::class, 'overview'])->middleware('permission:billing.view');
     Route::get('/billing/ledger', [ServiceBillingController::class, 'ledger'])->middleware('permission:billing.view');
     Route::get('/billing/usage', [ServiceBillingController::class, 'usage'])->middleware('permission:billing.view');
+    Route::get('/billing/payments', [ServiceBillingController::class, 'payments'])->middleware('permission:billing.view');
     Route::get('/billing/plans', [ServicePlanController::class, 'index'])->middleware('super-admin');
     Route::post('/billing/plans', [ServicePlanController::class, 'store'])->middleware('super-admin');
     Route::put('/billing/plans/{planId}/rates/{meterCode}', [ServicePlanController::class, 'upsertRate'])->middleware('super-admin');
