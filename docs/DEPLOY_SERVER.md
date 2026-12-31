@@ -1,6 +1,6 @@
 # Production deployment guide (Ubuntu 24.04 + Docker Compose)
 
-> **Current release boundary:** the publicly routed service is still the PHP/PDO Pilot API. Laravel 12, admin authentication/RBAC/MFA and the Vue console are in migration preview. Do not expose the preview API or use the platform to custody real funds until the outstanding production checklist is complete.
+> **Current release boundary:** Caddy serves the Vue admin console and routes `/api/admin/*` to Laravel 12 on the same origin when the `laravel` Compose profile is running. The Pilot PHP/PDO API remains the default service for other `/api/*` endpoints. Admin endpoints require HttpOnly-cookie authentication and mandatory MFA enrollment. The routing implementation still requires staging browser acceptance, production monitoring and live third-party acceptance. Do not use the platform to custody real funds.
 
 ## 1. Prepare the server
 
@@ -69,9 +69,9 @@ docker compose exec api php /var/www/html/bin/credit_wallet.php TENANT_ID CHAT_I
 
 This is not a payment or cash deposit. Add the Bot to the target group, promote it to administrator, and grant it permission to read commands and send messages. A group owner or administrator runs `/bind`; then test `/balance` and `/redpacket 10 5`. Users claim through the inline button. The sender cannot claim their own packet, and each Telegram user can claim once per packet. The sender can cancel an active packet using `/cancelpacket PACKET_ID`.
 
-## 6. Laravel 12 preview (internal only)
+## 6. Laravel 12 admin/API and webhook services
 
-The Laravel app shares the existing Pilot MySQL database. Caddy routes only the Laravel Telegram webhook path and Stripe webhook path to this preview; the admin API and Vue console are not publicly routed. Before starting it, create a dedicated Laravel key; do not reuse `APP_ENCRYPTION_KEY`:
+The Laravel app shares the existing Pilot MySQL database. Caddy routes Telegram and Stripe webhooks plus the authenticated admin API to Laravel. The frontend static Nginx service is served by Caddy on `/`; `/api/admin/*` and `/api/health` are forwarded to Laravel on the same origin. The Laravel service remains optional under the `laravel` Compose profile; start that profile and complete migrations before operators use the admin console. Before starting it, create a dedicated Laravel key; do not reuse `APP_ENCRYPTION_KEY`:
 
 ```bash
 php -r 'echo "base64:".base64_encode(random_bytes(32)).PHP_EOL;'
@@ -85,7 +85,7 @@ docker compose --profile laravel up -d laravel-api laravel-scheduler
 docker compose logs -f laravel-api
 ```
 
-The preview has internal `/up` and `/api/health` endpoints. Its Bot provisioning API is deliberately disabled by default (`TELEGRAM_WEBHOOKS_ENABLED=false`) so it cannot register webhook URLs that still route to the Pilot service. The Caddyfile reserves `/api/telegram/webhook/*` for Laravel and sends all other traffic to Pilot. Only enable the flag after starting the Laravel profile, applying migrations, verifying the Laravel health endpoint and confirming Caddy can reach `laravel-api`; then restart Caddy and Laravel. The admin API/UI remains a preview and is not publicly routed.
+The Laravel service exposes `/up` and `/api/health`; Caddy routes `/api/telegram/webhook/*`, `/api/payments/stripe/webhook`, `/api/admin/*` and `/api/health` to Laravel. Other `/api/*` requests go to the Pilot API, while browser paths go to the Vue SPA with history fallback. Its Bot provisioning API is deliberately disabled by default (`TELEGRAM_WEBHOOKS_ENABLED=false`) so it cannot register webhook URLs until the Laravel route is ready. Enable the flag only after starting the Laravel profile, applying migrations, verifying the health endpoint and confirming Caddy can reach `laravel-api`; then restart Laravel. Admin routes remain protected by HttpOnly-cookie authentication, Origin checks and mandatory MFA enrollment. Do not treat successful routing as staging or production acceptance.
 
 ### Apply the administrator/RBAC migrations
 
