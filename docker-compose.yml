@@ -1,0 +1,36 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: airphone-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: airphone
+      MYSQL_USER: airphone
+      MYSQL_PASSWORD: ${DB_PASSWORD:-change_me_locally}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-change_root_locally}
+    ports:
+      - "3306:3306"
+    volumes:
+      - airphone_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7.4-alpine
+    container_name: airphone-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - airphone_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+volumes:
+  airphone_mysql_data:
+  airphone_redis_data:
