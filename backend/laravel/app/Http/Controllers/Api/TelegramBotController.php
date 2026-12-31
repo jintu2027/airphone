@@ -104,7 +104,7 @@ class TelegramBotController extends Controller
             $setWebhook = Http::timeout(10)->asJson()->post("https://api.telegram.org/bot{$token}/setWebhook", [
                 'url' => $webhookUrl,
                 'secret_token' => $headerSecret,
-                'allowed_updates' => ['message', 'callback_query'],
+                'allowed_updates' => ['message', 'callback_query', 'chat_member', 'my_chat_member'],
                 'drop_pending_updates' => false,
             ]);
         } catch (Throwable) {
