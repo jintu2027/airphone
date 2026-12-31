@@ -149,4 +149,67 @@ class StripeTopupTest extends TestCase
         ], '{"id":"evt_invalid","type":"checkout.session.completed"}')
             ->assertBadRequest();
     }
+    public function test_failed_signed_webhook_is_persisted_after_payment_transaction_rolls_back(): void
+    {
+        config(['stripe.webhook_secret' => 'whsec_reconciliation_test']);
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Failed Webhook Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $orderId = DB::table('payment_orders')->insertGetId([
+            'tenant_id' => $tenantId,
+            'order_number' => 'order-reconciliation-failure',
+            'amount' => '15.0000',
+            'currency' => 'USD',
+            'provider' => 'stripe',
+            'status' => 'pending',
+            'expires_at' => now()->addHour(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $event = [
+            'id' => 'evt_reconciliation_failure',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_reconciliation_failure',
+                    'mode' => 'payment',
+                    'payment_status' => 'paid',
+                    'currency' => 'usd',
+                    'amount_total' => 1600,
+                    'client_reference_id' => 'order-reconciliation-failure',
+                    'metadata' => [
+                        'payment_order_id' => (string) $orderId,
+                        'tenant_id' => (string) $tenantId,
+                        'order_number' => 'order-reconciliation-failure',
+                    ],
+                ],
+            ],
+        ];
+        $payload = json_encode($event, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $timestamp = time();
+        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, 'whsec_reconciliation_test');
+
+        $this->call('POST', '/api/payments/stripe/webhook', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => 't='.$timestamp.',v1='.$signature,
+        ], $payload)->assertStatus(500);
+
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'provider' => 'stripe',
+            'provider_event_id' => 'evt_reconciliation_failure',
+            'status' => 'failed',
+        ]);
+        $this->assertNotEmpty(DB::table('payment_webhook_events')
+            ->where('provider_event_id', 'evt_reconciliation_failure')
+            ->value('last_error'));
+        $this->assertDatabaseHas('payment_orders', [
+            'id' => $orderId,
+            'status' => 'pending',
+        ]);
+    }
+
+
 }
