@@ -26,3 +26,24 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build API image
         run: docker build -t airphone-api:ci ./backend
+
+  laravel-12:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/laravel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, pdo_mysql, pdo_sqlite, sodium, mbstring, dom, xml
+          coverage: none
+      - name: Resolve and install Laravel dependencies
+        run: composer update --no-interaction --prefer-dist --no-progress
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+      - name: Run Laravel feature tests
+        run: php artisan test
+      - name: Build Laravel production image
+        run: docker build -t airphone-laravel:ci .
