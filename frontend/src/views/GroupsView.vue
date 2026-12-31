@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 
@@ -14,9 +15,11 @@ interface GroupRow {
   bound_at: string
   bot_username: string
   wallet_users: number
+  observed_members: number
 }
 
 const auth = useAuthStore()
+const router = useRouter()
 const rows = ref<GroupRow[]>([])
 const loading = ref(false)
 const page = ref(1)
@@ -93,7 +96,8 @@ onMounted(loadGroups)
       <el-table-column label="绑定 Bot" min-width="150">
         <template #default="{ row }">{{ '@' + row.bot_username }}</template>
       </el-table-column>
-      <el-table-column prop="wallet_users" label="记账用户" width="110" />
+      <el-table-column prop="observed_members" label="观察到的成员" width="130" />
+      <el-table-column prop="wallet_users" label="有钱包用户" width="110" />
       <el-table-column label="状态" width="110">
         <template #default="{ row }">
           <el-tag :type="row.status === 'active' ? 'success' : 'info'">
@@ -104,6 +108,7 @@ onMounted(loadGroups)
       <el-table-column prop="bound_at" label="绑定时间" min-width="180" />
       <el-table-column label="操作" width="110" fixed="right">
         <template #default="{ row }">
+          <el-button type="primary" link @click="router.push(`/groups/${row.id}/members`)">成员</el-button>
           <el-button v-if="canManage && row.status === 'active'" type="danger" link @click="setStatus(row, 'disabled')">停用</el-button>
           <el-button v-else-if="canManage" type="primary" link @click="setStatus(row, 'active')">恢复</el-button>
           <span v-else class="muted">只读</span>
