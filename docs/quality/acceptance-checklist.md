@@ -53,6 +53,13 @@ docker compose build
 - Require an operator to verify non-delivery and provide a reason before queuing a manual resend.
 - Preserve the original Outbox row and create a separately audited retry row.
 
+## Backup and recovery
+
+- Backup output is published only after the dump stream succeeds, the gzip file is non-empty, and `gzip -t` passes.
+- CI runs a mocked backup test that verifies a successful archive can be decompressed and that a failed dump leaves no published partial archive.
+- Copy encrypted backups to separate off-site storage and periodically perform a restore against a disposable database.
+- Keep application writers stopped during restore; complete schema/version checks and read-only reconciliation before restarting them.
+
 ## Deployment gate
 
 A release is not accepted until all CI jobs pass, secrets and HTTPS endpoints are configured on the target host, database migrations and backups are verified, and a restore/rollback drill has been completed. A successful container build alone is not a production deployment.

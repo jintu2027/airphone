@@ -24,7 +24,9 @@ jobs:
       - name: Red packet unit tests
         run: php backend/tests/RedPacketServiceTest.php
       - name: Deployment script syntax check
-        run: bash -n deploy/*.sh
+        run: bash -n deploy/*.sh deploy/tests/*.sh
+      - name: Backup archive atomicity test
+        run: bash deploy/tests/backup-mysql-test.sh
 
   container-build:
     runs-on: ubuntu-latest
