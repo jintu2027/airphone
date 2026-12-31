@@ -126,8 +126,17 @@ class AdminAuthController extends Controller
 
             DB::table('admin_mfa_challenges')->where('id', $challenge->id)->delete();
             $user->forceFill(['last_login_at' => now()])->save();
+            $token = $user->createToken('admin-console', ['admin'], now()->addHours(8));
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $user->tenant_id ? (int) $user->tenant_id : null,
+                (int) $user->id,
+                'admin.login',
+                'admin_user',
+                (string) $user->id,
+                ['auth_method' => 'mfa'],
+            );
 
-            return ['user' => $user, 'token' => $user->createToken('admin-console', ['admin'], now()->addHours(8))];
+            return ['user' => $user, 'token' => $token];
         });
 
         if (isset($result['error'])) {
@@ -236,15 +245,38 @@ class AdminAuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()?->delete();
+        $user = $request->user();
+        DB::transaction(function () use ($user): void {
+            $user->currentAccessToken()?->delete();
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $user->tenant_id ? (int) $user->tenant_id : null,
+                (int) $user->id,
+                'admin.logout',
+                'admin_user',
+                (string) $user->id,
+                [],
+            );
+        }, 3);
 
         return response()->json(['message' => '已安全退出。'])->withCookie($this->clearAuthCookie());
     }
 
     private function issueToken(AdminUser $user): JsonResponse
     {
-        $user->forceFill(['last_login_at' => now()])->save();
-        $token = $user->createToken('admin-console', ['admin'], now()->addHours(8));
+        $token = DB::transaction(function () use ($user) {
+            $user->forceFill(['last_login_at' => now()])->save();
+            $token = $user->createToken('admin-console', ['admin'], now()->addHours(8));
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $user->tenant_id ? (int) $user->tenant_id : null,
+                (int) $user->id,
+                'admin.login',
+                'admin_user',
+                (string) $user->id,
+                ['auth_method' => 'password'],
+            );
+
+            return $token;
+        }, 3);
 
         return response()->json([
             'token_type' => 'Cookie',
