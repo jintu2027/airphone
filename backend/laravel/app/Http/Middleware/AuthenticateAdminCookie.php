@@ -49,6 +49,7 @@ final class AuthenticateAdminCookie
         Auth::shouldUse('sanctum');
         $user = Auth::guard('sanctum')->user();
         abort_unless($user, 401, 'Unauthenticated.');
+        abort_unless((bool) $user->is_active, 401, 'Admin account is disabled.');
         $request->setUserResolver(static fn () => $user);
 
         return $next($request);
