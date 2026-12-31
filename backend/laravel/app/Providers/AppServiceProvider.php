@@ -27,5 +27,11 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($email.'|'.$request->ip());
         });
+
+        RateLimiter::for('admin-mfa', static function (Request $request): Limit {
+            $challenge = hash('sha256', (string) $request->input('challenge_token'));
+
+            return Limit::perMinute(5)->by($challenge.'|'.$request->ip());
+        });
     }
 }
