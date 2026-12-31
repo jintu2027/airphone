@@ -17,6 +17,7 @@ const allMenu = [
   { path: '/roles', label: '角色与权限', icon: 'Lock', permission: 'admins.manage' },
   { path: '/operations', label: '账务对账', icon: 'DataLine', permission: 'super-admin' },
   { path: '/operations/adjustments', label: '账务调整审批', icon: 'Money', permission: 'super-admin' },
+  { path: '/operations/audit', label: '管理员操作审计', icon: 'Document', permission: 'super-admin' },
   { path: '/security', label: '账户安全', icon: 'Lock', permission: '' },
 ]
 const menu = computed(() => allMenu.filter((item) => {
@@ -63,6 +64,7 @@ async function logout(): Promise<void> {
             <ChatDotRound v-else-if="item.icon === 'ChatDotRound'" />
             <UserFilled v-else-if="item.icon === 'UserFilled'" />
             <Money v-else-if="item.icon === 'Money'" />
+            <Document v-else-if="item.icon === 'Document'" />
             <Lock v-else />
           </el-icon>
           <template #title>{{ item.label }}</template>
