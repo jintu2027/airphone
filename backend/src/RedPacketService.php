@@ -153,8 +153,9 @@ final class RedPacketService {
             }
             // The wallet row is locked on MySQL; SQLite serializes the write transaction.
             // Compare scaled integer units in PHP to avoid SQLite REAL rounding drift.
-            $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at='.$nowSql.' WHERE id=?');
-            $q->execute([$decimalAmount,$owner['id']]);
+            $newFrozen = $this->decimal($this->units((string)$owner['frozen']) - $amount);
+            $q=$this->db->prepare('UPDATE user_wallets SET frozen=?,updated_at='.$nowSql.' WHERE id=?');
+            $q->execute([$newFrozen,$owner['id']]);
             if ($q->rowCount() !== 1) throw new RuntimeException('红包领取失败：发起人钱包更新失败');
             $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,updated_at='.$nowSql.' WHERE id=?');
             $q->execute([$this->decimal($amount),$claimer['id']]);
@@ -219,8 +220,10 @@ final class RedPacketService {
                 throw new RuntimeException('红包退款失败：发起人冻结余额不足，需人工对账');
             }
             // Avoid decimal-vs-binary-float comparison on SQLite; MySQL row is locked.
-            $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,frozen=frozen-?,updated_at='.$nowSql.' WHERE id=?');
-            $q->execute([$decimal,$decimal,$owner['id']]);
+            $newAvailable = $this->decimal($this->units((string)$owner['available']) + $remaining);
+            $newFrozen = $this->decimal($this->units((string)$owner['frozen']) - $remaining);
+            $q=$this->db->prepare('UPDATE user_wallets SET available=?,frozen=?,updated_at='.$nowSql.' WHERE id=?');
+            $q->execute([$newAvailable,$newFrozen,$owner['id']]);
             if ($q->rowCount() !== 1) throw new RuntimeException('红包退款失败：发起人钱包更新失败');
             $entryType=$finalStatus==='cancelled'?'redpacket_cancel_refund':'redpacket_expire_refund';
             $this->ledger((int)$packet['tenant_id'],(int)$owner['id'],$entryType,$remaining,-$remaining,'redpacket',(int)$packet['id'],($finalStatus==='cancelled'?'cancel:':'expire:').(int)$packet['id']);
