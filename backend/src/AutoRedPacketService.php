@@ -65,9 +65,15 @@ final class AutoRedPacketService
         $this->beginUnit();
         try {
             $now = $this->nowExpression();
-            $q = $this->db->prepare("UPDATE auto_red_packet_authorizations SET status='revoked',revoked_at={$now},updated_at={$now} WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?");
+            // Keep the same row-lock order as runOne/resume (schedule -> authorization).
+            // Locking authorization first here can deadlock with a worker that already
+            // holds a schedule row and is waiting for this authorization row.
+            $q = $this->db->prepare('SELECT id FROM auto_red_packet_schedules WHERE tenant_id=? AND chat_id=? AND owner_telegram_user_id=? AND status IN (\'active\',\'paused\') ORDER BY id'.$this->lockClause());
             $q->execute([$tenantId,$chatId,$userId]);
+            $q->fetchAll(PDO::FETCH_COLUMN);
             $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='cancelled',updated_at={$now} WHERE tenant_id=? AND chat_id=? AND owner_telegram_user_id=? AND status IN ('active','paused')");
+            $q->execute([$tenantId,$chatId,$userId]);
+            $q = $this->db->prepare("UPDATE auto_red_packet_authorizations SET status='revoked',revoked_at={$now},updated_at={$now} WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?");
             $q->execute([$tenantId,$chatId,$userId]);
             $this->commitUnit();
         } catch (Throwable $exception) {
