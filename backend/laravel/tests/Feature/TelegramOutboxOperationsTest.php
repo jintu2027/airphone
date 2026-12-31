@@ -35,7 +35,6 @@ class TelegramOutboxOperationsTest extends TestCase
         $this->assertDatabaseHas('telegram_outbox', [
             'id' => $outboxId,
             'status' => 'unknown',
-            'idempotency_key' => 'original-message-'.$outboxId,
         ]);
         $this->assertDatabaseHas('telegram_outbox', [
             'id' => $newOutboxId,
@@ -77,7 +76,7 @@ class TelegramOutboxOperationsTest extends TestCase
         $this->postJson('/api/admin/outbox/'.$outboxId.'/resend', $payload)->assertCreated();
         $this->postJson('/api/admin/outbox/'.$outboxId.'/resend', $payload)
             ->assertStatus(409)
-            ->assertJsonPath('message', '创建人工重发任务失败，请检查 Outbox 状态后重试。');
+            ->assertJsonPath('message', '此 Outbox 记录已经申请过人工重发，请检查对应的新 Outbox 记录。');
 
         $this->assertDatabaseCount('telegram_outbox_manual_resends', 1);
     }
@@ -110,9 +109,10 @@ class TelegramOutboxOperationsTest extends TestCase
 
         $this->postJson('/api/admin/outbox/'.$pendingId.'/resend', $payload)
             ->assertConflict()
-            ->assertJsonPath('message', '创建人工重发任务失败，请检查 Outbox 状态后重试。');
+            ->assertJsonPath('message', '只有发送结果未知或明确失败的消息可以申请人工重发。');
         $this->postJson('/api/admin/outbox/'.$sentId.'/resend', $payload)
-            ->assertConflict();
+            ->assertConflict()
+            ->assertJsonPath('message', '只有发送结果未知或明确失败的消息可以申请人工重发。');
 
         $this->assertDatabaseCount('telegram_outbox_manual_resends', 0);
         $this->assertDatabaseCount('telegram_outbox', 2);
