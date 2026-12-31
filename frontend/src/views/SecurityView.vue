@@ -48,7 +48,7 @@ async function confirmSetup(): Promise<void> {
 }
 
 async function copyRecoveryCodes(): Promise<void> {
-    <el-button @click="copyRecoveryCodes">复制全部恢复码</el-button>
+  await navigator.clipboard.writeText(recoveryCodes.value.join('\n'))
   ElMessage.success('恢复码已复制')
 }
 
