@@ -5,7 +5,7 @@ Last updated: 2026-12-31
 ## Implemented in bootstrap/minimal
 
 - [x] Repository bootstrap docs and ignore rules
-- [x] PHP 8.3 Apache API container and JSON front controller (pilot architecture; not yet the selected Laravel 12 stack)
+- [x] PHP 8.3 Apache API container and JSON front controller (pilot architecture; not yet the selected Laravel 12 production stack)
 - [x] MySQL 8.4 schema for tenants, Telegram bots, per-chat U wallets, packets, claims, ledger entries and Telegram update processing
 - [x] Telegram webhook path-secret and header-secret validation
 - [x] Telegram update state machine: received / processing / processed / failed, attempt count, error capture and stale processing lease recovery
@@ -24,17 +24,21 @@ Last updated: 2026-12-31
 - [x] Docker Compose, private MySQL/Redis network, outbox worker and Caddy automatic HTTPS
 - [x] Ubuntu deployment guide and migration instructions 002–006
 - [x] Compressed MySQL backup script (offsite encryption/retention still manual)
-- [x] PHP syntax checks, amount/split unit tests and Docker image build in GitHub Actions
+- [x] Pilot PHP syntax checks, amount/split unit tests and Docker image build in GitHub Actions
 
-## Not implemented — required before calling this a complete SaaS
+## Migration and product UI progress
 
-- [~] Laravel 12 application skeleton, runtime config, API health route, Docker preview profile and CI test job added; business endpoints and production cutover remain pending
-- [ ] Vue 3 + TypeScript admin console with actual pages and API integration
-- [ ] Tenant/admin authentication, RBAC, MFA and tenant resource isolation
+- [x] Laravel 12 application skeleton, runtime config, health route, Docker preview profile and CI job
+- [x] Laravel Service Container bridge for the existing RedPacketService using Laravel's active PDO connection
+- [ ] Laravel database integration, transaction and concurrency tests (not yet passed)
+- [ ] Laravel production cutover and removal of duplicate Pilot entry points
+- [x] Vue 3 + TypeScript + Vite + Element Plus admin console scaffold; dashboard health probe and navigation
+- [ ] Admin login, API token/session lifecycle and actual protected admin routes
+- [ ] Super-admin tenant management, RBAC and MFA
+- [ ] Telegram Bot and group management pages wired to authenticated APIs
 - [ ] Tenant subscription, payment provider integration, SaaS service-credit wallet and metered billing (kept separate from group U)
 - [ ] Verified group/member binding and user identity lifecycle beyond the current /bind check
 - [ ] Automated red packets, user consent, budgets, reservations and scheduler
-- [x] Sender cancellation and unclaimed-balance refund for active packets
 - [ ] Admin-initiated manual adjustment/refund workflow with dual control
 - [ ] Admin-facing outbox unknown/failed reconciliation and safe manual resend controls
 - [ ] Rate limiting, abuse controls, monitoring and alerting
@@ -54,4 +58,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-The last completed pilot workflow for commit `819fe04f4b06` completed successfully: PHP lint, red-packet amount/split unit tests and Docker image build. This does not prove a live Compose deployment, MySQL integration/concurrency behavior, real Telegram webhook delivery or production readiness. The Laravel 12 foundation is newly committed and its dedicated CI job is queued/running; no successful Laravel test/build result is claimed until that workflow completes. No server deployment or live Bot acceptance test has been performed in this session.
+The Pilot PHP syntax, red-packet unit tests and Pilot Docker build have passed in earlier CI runs. The first Laravel CI attempts exposed test-runner and PHP namespace issues; these have been corrected in subsequent commits, but the latest Laravel workflow still needs to finish successfully before the bridge is considered verified. The Vue admin scaffold has been committed; its first typecheck/build workflow is pending. No successful live Compose deployment, MySQL integration/concurrency run, real Telegram webhook acceptance test or production cutover is claimed.
