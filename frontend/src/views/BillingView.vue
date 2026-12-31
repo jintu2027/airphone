@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 
@@ -21,6 +22,7 @@ interface UsageRow {
 }
 
 const auth = useAuthStore()
+const router = useRouter()
 const isSuperAdmin = computed(() => Boolean(auth.user?.is_super_admin))
 const tenantId = ref<number | undefined>()
 const overview = ref<BillingOverview | null>(null)
@@ -81,6 +83,7 @@ onMounted(async () => {
     </div>
     <div class="heading-actions">
       <el-input-number v-if="isSuperAdmin" v-model="tenantId" :min="1" :precision="0" placeholder="租户 ID" controls-position="right" />
+      <el-button v-if="isSuperAdmin" @click="router.push('/billing/plans')">套餐与费率</el-button>
       <el-button v-if="isSuperAdmin" type="primary" @click="load">加载租户</el-button>
       <el-button @click="load">刷新</el-button>
     </div>
