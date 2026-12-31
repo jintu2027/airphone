@@ -40,7 +40,7 @@ Laravel API 当前仍是内部预览服务；必须先完成最新 CI、数据�
 - 平台总览与 API 健康状态
 - 已连接真实 API 的租户列表/创建页面
 - MFA 设置、确认、停用和恢复码展示页面
-- Telegram Bot 页面目前仍是明确标注的占位页
+- Telegram Bot 管理页面和真实 Bot provisioning API 已接入（Laravel Webhook 开关仍默认关闭）
 
 本地开发：
 
