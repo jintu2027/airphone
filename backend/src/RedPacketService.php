@@ -35,26 +35,46 @@ final class RedPacketService {
         if ($total < 1) throw new RuntimeException('金额必须大于0');
         if ($count < 1 || $count > 100 || $total < $count) throw new RuntimeException('份数必须为1至100，且每份至少0.0001 U');
         if ($ttlMinutes < 1 || $ttlMinutes > 10080) throw new RuntimeException('红包有效期必须为1至10080分钟');
-        $this->db->beginTransaction();
+
+        // Allow an outer service transaction to atomically combine packet creation
+        // with automatic-packet budget reservation and Outbox insertion.
+        $ownsTransaction = !$this->db->inTransaction();
+        if ($ownsTransaction) $this->db->beginTransaction();
         try {
             if ($idempotencyKey !== null) {
                 $q=$this->db->prepare('SELECT id FROM red_packets WHERE tenant_id=? AND idempotency_key=? LIMIT 1');
                 $q->execute([$tenantId,$idempotencyKey]);
                 $existing=$q->fetch();
-                if ($existing) { $this->db->commit(); return (int)$existing['id']; }
+                if ($existing) {
+                    if ($ownsTransaction) $this->db->commit();
+                    return (int)$existing['id'];
+                }
             }
-            $q=$this->db->prepare('SELECT id, available FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=? FOR UPDATE');
+
+            $sqlite = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+            $lockClause = $sqlite ? '' : ' FOR UPDATE';
+            $q=$this->db->prepare('SELECT id, available FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lockClause);
             $q->execute([$tenantId,$chatId,$telegramUserId]); $wallet=$q->fetch();
             if (!$wallet || $this->units((string)$wallet['available']) < $total) throw new RuntimeException('U余额不足');
-            $q=$this->db->prepare("INSERT INTO red_packets (tenant_id,chat_id,owner_telegram_user_id,total_amount,remaining_amount,total_count,remaining_count,status,idempotency_key,expires_at,created_at) VALUES (?,?,?,?,?,?,?,'active',?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE),UTC_TIMESTAMP())");
+
+            $nowSql = $this->nowExpression();
+            $expirySql = $sqlite
+                ? "datetime('now', '+' || ? || ' minutes')"
+                : 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE)';
+            $q=$this->db->prepare("INSERT INTO red_packets (tenant_id,chat_id,owner_telegram_user_id,total_amount,remaining_amount,total_count,remaining_count,status,idempotency_key,expires_at,created_at) VALUES (?,?,?,?,?,?,?,'active',?,{$expirySql},{$nowSql})");
             $q->execute([$tenantId,$chatId,$telegramUserId,$this->decimal($total),$this->decimal($total),$count,$count,$idempotencyKey,$ttlMinutes]);
             $packetId=(int)$this->db->lastInsertId();
-            $q=$this->db->prepare('UPDATE user_wallets SET available=available-?, frozen=frozen+?, updated_at=UTC_TIMESTAMP() WHERE id=?');
+
+            $q=$this->db->prepare("UPDATE user_wallets SET available=available-?, frozen=frozen+?, updated_at={$nowSql} WHERE id=?");
             $q->execute([$this->decimal($total),$this->decimal($total),$wallet['id']]);
-            $this->ledger($tenantId,$wallet['id'],'redpacket_freeze',-$total,$total,'redpacket',$packetId,'freeze:'.$packetId);
-            $this->db->commit();
+            $this->ledger($tenantId,(int)$wallet['id'],'redpacket_freeze',-$total,$total,'redpacket',$packetId,'freeze:'.$packetId);
+
+            if ($ownsTransaction) $this->db->commit();
             return $packetId;
-        } catch (\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
+        } catch (\\Throwable $e) {
+            if ($ownsTransaction && $this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
     }
     public function claim(int $tenantId, int $packetId, string $chatId, string $claimerId): string {
         $this->db->beginTransaction();
@@ -157,13 +177,21 @@ final class RedPacketService {
     }
 
     private function wallet(int $tenantId,string $chatId,string $userId,bool $lock): array {
-        $q=$this->db->prepare('INSERT IGNORE INTO user_wallets (tenant_id,chat_id,telegram_user_id,available,frozen,created_at,updated_at) VALUES (?,?,?,0,0,UTC_TIMESTAMP(),UTC_TIMESTAMP())');
+        $nowSql=$this->nowExpression();
+        $sqlite=$this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite';
+        $insert=$sqlite?'INSERT OR IGNORE INTO':'INSERT IGNORE INTO';
+        $q=$this->db->prepare("{$insert} user_wallets (tenant_id,chat_id,telegram_user_id,available,frozen,created_at,updated_at) VALUES (?,?,?,0,0,{$nowSql},{$nowSql})");
         $q->execute([$tenantId,$chatId,$userId]);
-        $q=$this->db->prepare('SELECT id,available,frozen FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.($lock?' FOR UPDATE':''));
+        $lockClause=$lock && !$sqlite?' FOR UPDATE':'';
+        $q=$this->db->prepare('SELECT id,available,frozen FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lockClause);
         $q->execute([$tenantId,$chatId,$userId]); return $q->fetch() ?: throw new RuntimeException('钱包不存在');
     }
     private function ledger(int $tenantId,int $walletId,string $type,int $availableDelta,int $frozenDelta,string $refType,int $refId,string $key): void {
-        $q=$this->db->prepare('INSERT INTO ledger_entries (tenant_id,wallet_id,entry_type,available_delta,frozen_delta,reference_type,reference_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP())');
+        $nowSql=$this->nowExpression();
+        $q=$this->db->prepare("INSERT INTO ledger_entries (tenant_id,wallet_id,entry_type,available_delta,frozen_delta,reference_type,reference_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?,{$nowSql})");
         $q->execute([$tenantId,$walletId,$type,$this->decimal($availableDelta),$this->decimal($frozenDelta),$refType,$refId,$key]);
+    }
+    private function nowExpression(): string {
+        return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'?'CURRENT_TIMESTAMP':'UTC_TIMESTAMP()';
     }
 }
