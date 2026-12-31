@@ -153,9 +153,10 @@ final class RedPacketService {
             $q->execute([$this->decimal($amount),$claimer['id']]);
             $this->ledger($tenantId,(int)$owner['id'],'redpacket_claim_out',0,-$amount,'redpacket',$packetId,'claim-out:'.$packetId.':'.$claimerId);
             $this->ledger($tenantId,(int)$claimer['id'],'redpacket_claim_in',$amount,0,'redpacket',$packetId,'claim-in:'.$packetId.':'.$claimerId);
-            $this->db->commit();
+            $this->commitUnit($unit);
+            $transactionActive = false;
             return $this->decimal($amount);
-        } catch (\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
+        } catch (\Throwable $e) { if($transactionActive) $this->rollbackUnit($unit); throw $e; }
     }
     public function cancel(int $tenantId,int $packetId,string $chatId,string $requesterId): string {
         $unit = $this->beginUnit();
@@ -172,10 +173,11 @@ final class RedPacketService {
             $refund=$this->decimal($this->units((string)$packet['remaining_amount']));
             $finalStatus=(int)$packet['is_expired']===1 ? 'expired' : 'cancelled';
             $this->refundPacket($packet,$finalStatus);
-            $this->db->commit();
+            $this->commitUnit($unit);
+            $transactionActive = false;
             return $finalStatus.':'.$refund;
         } catch (\Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($transactionActive) $this->rollbackUnit($unit);
             throw $e;
         }
     }
@@ -190,10 +192,11 @@ final class RedPacketService {
             $q=$this->db->query("SELECT * FROM red_packets WHERE status='active' AND expires_at<={$nowSql} ORDER BY expires_at,id LIMIT {$limit}{$lockSql}");
             $packets=$q->fetchAll();
             foreach ($packets as $packet) $this->refundPacket($packet);
-            $this->db->commit();
+            $this->commitUnit($unit);
+            $transactionActive = false;
             return count($packets);
         } catch (\Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($transactionActive) $this->rollbackUnit($unit);
             throw $e;
         }
     }
@@ -240,7 +243,7 @@ final class RedPacketService {
         try {
             $this->db->beginTransaction();
             return ['owns' => true, 'savepoint' => false];
-        } catch (\\PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') throw $exception;
             $this->db->exec('SAVEPOINT red_packet_unit');
             return ['owns' => false, 'savepoint' => true];
