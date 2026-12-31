@@ -32,6 +32,7 @@ docker compose build
 - Confirm duplicate Stripe event delivery does not create duplicate service-credit ledger entries.
 - Confirm amount, currency, order number, tenant ID, and Checkout Session ID match the persisted order before crediting.
 - Never credit a top-up merely because a browser returns to the success URL; only a verified paid webhook can settle it.
+- Refund webhooks are intentionally held as failed/manual-review events until a separately audited reversal policy handles credits that tenants may already have consumed; never silently mark refunds processed or debit a tenant wallet into an unexplained negative balance.
 - Keep Stripe test and live credentials separate.
 
 ## Telegram delivery safety checks
