@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-command -v php >/dev/null || { echo "PHP 8.3+ is required"; exit 1; }
-command -v composer >/dev/null || { echo "Composer 2 is required"; exit 1; }
 command -v node >/dev/null || { echo "Node.js 20+ is required"; exit 1; }
 command -v npm >/dev/null || { echo "npm is required"; exit 1; }
-if [ ! -d backend ]; then composer create-project laravel/laravel:^12.0 backend; else echo "backend exists; skipping"; fi
-if [ ! -d frontend ]; then npm create vite@latest frontend -- --template vue-ts; else echo "frontend exists; skipping"; fi
+if [ ! -f frontend/package.json ]; then
+  if [ -e frontend ]; then echo "frontend exists but is not a Vite project; inspect it first"; exit 1; fi
+  npm create vite@latest frontend -- --template vue-ts
+fi
 (cd frontend && npm install && npm install element-plus pinia vue-router axios)
-if [ ! -f backend/.env ] && [ -f .env.example ]; then cp .env.example backend/.env; fi
-if [ -f backend/.env ]; then (cd backend && php artisan key:generate); fi
-echo "Bootstrap completed."
-echo "Start infrastructure: docker compose up -d"
-echo "Start Laravel: cd backend && php artisan serve"
-echo "Start Vue: cd frontend && npm run dev"
+echo "Vue 3 + TypeScript frontend initialized."
+echo "Backend API runs in Docker Compose at the configured domain."
