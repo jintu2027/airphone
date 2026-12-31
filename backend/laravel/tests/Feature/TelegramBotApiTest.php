@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\AdminUser;
 use App\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -100,6 +102,61 @@ class TelegramBotApiTest extends TestCase
         $this->assertSame($token, $decrypted);
 
         Http::assertSentCount(2);
+        Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/setWebhook')
+            && $request['allowed_updates'] === ['message', 'callback_query', 'chat_member', 'my_chat_member']);
+    }
+
+    public function test_existing_bot_webhook_can_be_safely_resynchronized_for_member_updates(): void
+    {
+        config(['telegram.webhooks_enabled' => true]);
+        $tenant = Tenant::query()->create([
+            'name' => 'Existing Bot Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $admin = AdminUser::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'bot-sync-admin@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+        ]);
+        $oldSecretHash = hash('sha256', 'old-webhook-secret');
+        $botId = DB::table('telegram_bots')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'bot_username' => 'ExistingAirphoneBot',
+            'bot_token_encrypted' => 'encrypted-placeholder',
+            'webhook_path_secret' => str_repeat('a', 48),
+            'webhook_secret_hash' => $oldSecretHash,
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+
+        $token = '123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk';
+        Http::fake([
+            "https://api.telegram.org/bot{$token}/getMe" => Http::response([
+                'ok' => true,
+                'result' => ['id' => 123456789, 'username' => 'ExistingAirphoneBot'],
+            ], 200),
+            "https://api.telegram.org/bot{$token}/setWebhook" => Http::response([
+                'ok' => true,
+                'result' => true,
+            ], 200),
+        ]);
+
+        $accessToken = $admin->createToken('test')->plainTextToken;
+        $this->withHeader('Authorization', 'Bearer '.$accessToken)
+            ->postJson('/api/admin/bots/'.$botId.'/sync-webhook', ['bot_token' => $token])
+            ->assertOk()
+            ->assertJsonPath('data.membership_updates_enabled', true)
+            ->assertJsonPath('data.status', 'active');
+
+        $bot = DB::table('telegram_bots')->where('id', $botId)->first();
+        $this->assertSame('active', $bot->status);
+        $this->assertNotSame($oldSecretHash, $bot->webhook_secret_hash);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/setWebhook')
+            && $request['allowed_updates'] === ['message', 'callback_query', 'chat_member', 'my_chat_member']);
     }
 
     public function test_bot_remains_disabled_when_telegram_does_not_confirm_webhook(): void
