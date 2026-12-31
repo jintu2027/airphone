@@ -276,4 +276,30 @@ class StripeTopupTest extends TestCase
     }
 
 
+
+    public function test_stripe_webhook_rejects_a_valid_signature_outside_the_timestamp_tolerance(): void
+    {
+        config([
+            'stripe.webhook_secret' => 'whsec_test_secret',
+            'stripe.webhook_tolerance_seconds' => 300,
+        ]);
+
+        $payload = json_encode([
+            'id' => 'evt_stale_signature',
+            'type' => 'checkout.session.completed',
+            'data' => ['object' => []],
+        ], JSON_THROW_ON_ERROR);
+        $staleTimestamp = time() - 600;
+        $signature = hash_hmac('sha256', $staleTimestamp.'.'.$payload, 'whsec_test_secret');
+
+        $this->call('POST', '/api/payments/stripe/webhook', [], [], [], [
+            'HTTP_STRIPE_SIGNATURE' => 't='.$staleTimestamp.',v1='.$signature,
+            'CONTENT_TYPE' => 'application/json',
+        ], $payload)->assertBadRequest();
+
+        $this->assertDatabaseMissing('payment_webhook_events', [
+            'provider_event_id' => 'evt_stale_signature',
+        ]);
+    }
+
 }
