@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AdminRoleController;
 use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TelegramGroupController;
 use App\Http\Controllers\Api\TelegramGroupMemberController;
+use App\Http\Controllers\Api\ServiceBillingController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -51,4 +52,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/groups', [TelegramGroupController::class, 'index'])->middleware('permission:groups.view');
     Route::patch('/groups/{groupId}/status', [TelegramGroupController::class, 'updateStatus'])->middleware('permission:groups.manage');
     Route::get('/groups/{groupId}/members', [TelegramGroupMemberController::class, 'index'])->middleware('permission:groups.members.view');
+    Route::get('/billing/overview', [ServiceBillingController::class, 'overview'])->middleware('permission:billing.view');
+    Route::get('/billing/ledger', [ServiceBillingController::class, 'ledger'])->middleware('permission:billing.view');
+    Route::get('/billing/usage', [ServiceBillingController::class, 'usage'])->middleware('permission:billing.view');
 });
