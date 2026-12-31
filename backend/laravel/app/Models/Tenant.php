@@ -11,7 +11,7 @@ class Tenant extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['name', 'status'];
+    protected $fillable = ['name', 'status', 'created_at'];
 
     public function administrators(): HasMany
     {
