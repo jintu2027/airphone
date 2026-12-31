@@ -165,6 +165,146 @@ class TenantLifecycleTest extends TestCase
         $this->assertStringContainsString('租户当前已暂停', (string) ($payload['text'] ?? ''));
     }
 
+    public function test_quota_changes_are_audited_and_admin_creation_obeys_the_limit(): void
+    {
+        $tenantId = $this->createTenant('Quota Admin Tenant');
+        DB::table('tenant_quotas')->insert([
+            'tenant_id' => $tenantId,
+            'max_bots' => 1,
+            'max_groups' => 2,
+            'max_admins' => 1,
+            'max_auto_schedules' => 3,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('admin_users')->insert([
+            'tenant_id' => $tenantId,
+            'name' => 'Existing Tenant Admin',
+            'email' => 'quota-existing-admin@example.test',
+            'password' => Hash::make('a-long-test-password'),
+            'is_super_admin' => false,
+            'is_active' => true,
+            'mfa_enabled' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $superAdminId = $this->createSuperAdmin('quota-platform-admin@example.test');
+        Sanctum::actingAs(AdminUser::query()->findOrFail($superAdminId));
+
+        $this->putJson('/api/admin/tenants/'.$tenantId.'/quotas', [
+            'max_bots' => 2,
+            'max_groups' => 4,
+            'max_admins' => 1,
+            'max_auto_schedules' => null,
+            'reason' => 'Set tenant resource ceilings after reviewing current capacity',
+        ])->assertOk()
+            ->assertJsonPath('data.max_bots', 2)
+            ->assertJsonPath('data.max_admins', 1)
+            ->assertJsonPath('data.max_auto_schedules', null);
+
+        $this->getJson('/api/admin/tenants/'.$tenantId.'/quotas')
+            ->assertOk()
+            ->assertJsonPath('data.max_groups', 4)
+            ->assertJsonPath('data.max_auto_schedules', null);
+
+        $this->assertDatabaseHas('admin_audit_events', [
+            'tenant_id' => $tenantId,
+            'actor_admin_id' => $superAdminId,
+            'action' => 'tenant.quotas_updated',
+        ]);
+
+        $operatorRoleId = (int) DB::table('admin_roles')->where('code', 'tenant-operator')->value('id');
+        $this->postJson('/api/admin/admins', [
+            'tenant_id' => $tenantId,
+            'name' => 'Over Quota Admin',
+            'email' => 'quota-over-admin@example.test',
+            'password' => 'a-very-long-initial-password',
+            'role_ids' => [$operatorRoleId],
+        ])->assertStatus(429);
+
+        $this->assertDatabaseCount('admin_users', 2);
+    }
+
+    public function test_automatic_schedule_quota_is_enforced_when_creating_a_plan(): void
+    {
+        [$tenantId, $chatId, $ownerId] = $this->createBoundGroup('10.0000');
+        DB::table('tenant_quotas')->insert([
+            'tenant_id' => $tenantId,
+            'max_bots' => null,
+            'max_groups' => null,
+            'max_admins' => null,
+            'max_auto_schedules' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new AutoRedPacketService($pdo, new RedPacketService($pdo));
+        $service->authorize($tenantId, $chatId, $ownerId, '2.0000', '4.0000', '8.0000', 'UTC');
+        $service->schedule($tenantId, $chatId, $ownerId, '2.0000', 1, 1, 2);
+
+        try {
+            $service->schedule($tenantId, $chatId, $ownerId, '2.0000', 1, 1, 2);
+            $this->fail('A tenant must not exceed its automatic schedule quota.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('配额上限', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('auto_red_packet_schedules', 1);
+    }
+
+    public function test_group_binding_helper_enforces_the_tenant_group_quota(): void
+    {
+        $tenantId = $this->createTenant('Quota Group Tenant');
+        $botId = DB::table('telegram_bots')->insertGetId([
+            'tenant_id' => $tenantId,
+            'bot_username' => 'quota_group_bot_'.$tenantId,
+            'bot_token_encrypted' => 'encrypted-placeholder',
+            'webhook_path_secret' => str_repeat('8', 48),
+            'webhook_secret_hash' => hash('sha256', str_repeat('q', 48)),
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        DB::table('telegram_groups')->insert([
+            'tenant_id' => $tenantId,
+            'bot_id' => $botId,
+            'chat_id' => '-1007654311111',
+            'title' => 'Existing Group',
+            'status' => 'active',
+            'bound_by_telegram_user_id' => '76543111',
+            'bound_at' => now(),
+        ]);
+        DB::table('tenant_quotas')->insert([
+            'tenant_id' => $tenantId,
+            'max_bots' => null,
+            'max_groups' => 1,
+            'max_admins' => null,
+            'max_auto_schedules' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $bot = new \Airphone\TelegramBot($pdo, [
+            'id' => $botId,
+            'tenant_id' => $tenantId,
+        ]);
+        $method = new \ReflectionMethod(\Airphone\TelegramBot::class, 'bindGroup');
+        $method->setAccessible(true);
+
+        try {
+            $method->invoke($bot, '-1007654322222', 'Second Group', '76543222');
+            $this->fail('A tenant must not bind more active groups than its quota.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('群组数量已达到配额上限', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('telegram_groups', 1);
+    }
+
     private function createTenant(string $name): int
     {
         return DB::table('tenants')->insertGetId([
