@@ -46,3 +46,16 @@ h1 { margin: 0; color: #172235; font-size: 25px; font-weight: 700; }
   .topbar { padding: 0 16px; }
   .stats-grid { grid-template-columns: 1fr; }
 }
+
+.login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 15% 15%, #e6ecff 0, transparent 34%), #f3f5fa; }
+.login-card { width: min(100%, 430px); padding: 38px 40px 30px; border: 1px solid #e6eaf1; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(25, 42, 75, .09); }
+.login-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 42px; color: #19253a; font-size: 14px; font-weight: 700; letter-spacing: 2px; }
+.login-card h1 { margin: 0; font-size: 27px; }
+.login-subtitle { margin: 9px 0 28px; color: #8994a5; font-size: 13px; }
+.login-card .el-form-item { margin-bottom: 20px; }
+.login-card .el-form-item__label { color: #59677b; font-size: 12px; font-weight: 600; }
+.login-submit { width: 100%; margin-top: 6px; }
+.login-error { margin-bottom: 18px; }
+.login-foot { margin-top: 25px; color: #9aa4b2; font-size: 11px; line-height: 1.7; text-align: center; }
+.user-label { color: #667388; font-size: 12px; }
+@media (max-width: 520px) { .login-card { padding: 30px 22px 24px; } }
