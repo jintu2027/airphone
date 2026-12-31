@@ -173,8 +173,8 @@ class TenantServiceBillingTest extends TestCase
             $this->assertStringContainsString('Usage event does not exist', $exception->getMessage());
         }
 
-        $this->assertSame('0.1000', (string) DB::table('tenant_service_wallets')->where('tenant_id', $ownerTenantId)->value('balance'));
-        $this->assertSame('20.0000', (string) DB::table('tenant_service_wallets')->where('tenant_id', $otherTenantId)->value('balance'));
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('tenant_id', $ownerTenantId)->value('balance'), '0.1000', 4));
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('tenant_id', $otherTenantId)->value('balance'), '20.0000', 4));
         $this->assertDatabaseHas('service_usage_events', [
             'id' => $usage['usage_event_id'],
             'tenant_id' => $ownerTenantId,
