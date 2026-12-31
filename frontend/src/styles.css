@@ -79,3 +79,11 @@ h1 { margin: 0; color: #172235; font-size: 25px; font-weight: 700; }
 
 .heading-actions { display: flex; align-items: center; gap: 10px; }
 .cell-title { color: #26364f; font-weight: 600; }
+
+.role-tag { margin: 2px 5px 2px 0; }
+.form-hint { margin-top: 6px; color: #8a96a8; font-size: 12px; }
+.permission-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; width: 100%; }
+.permission-group { padding: 14px; border: 1px solid #e8edf4; border-radius: 9px; }
+.permission-group-title { margin-bottom: 10px; color: #33435b; font-size: 13px; font-weight: 700; text-transform: capitalize; }
+.permission-group .el-checkbox-group { display: grid; gap: 7px; }
+@media (max-width: 640px) { .permission-groups { grid-template-columns: 1fr; } }
