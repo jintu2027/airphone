@@ -56,10 +56,17 @@ final class RedPacketService {
         }
         try {
             if ($idempotencyKey !== null) {
-                $q=$this->db->prepare('SELECT id FROM red_packets WHERE tenant_id=? AND idempotency_key=? LIMIT 1');
+                $q=$this->db->prepare('SELECT id,chat_id,owner_telegram_user_id,total_amount,total_count FROM red_packets WHERE tenant_id=? AND idempotency_key=? LIMIT 1');
                 $q->execute([$tenantId,$idempotencyKey]);
                 $existing=$q->fetch();
                 if ($existing) {
+                    $samePayload = (string)$existing['chat_id'] === $chatId
+                        && (string)$existing['owner_telegram_user_id'] === $telegramUserId
+                        && $this->units((string)$existing['total_amount']) === $total
+                        && (int)$existing['total_count'] === $count;
+                    if (!$samePayload) {
+                        throw new RuntimeException('红包幂等键已被不同的创建参数使用');
+                    }
                     if ($usesSavepoint) $this->db->exec('RELEASE SAVEPOINT red_packet_create');
                     elseif ($ownsTransaction) $this->db->commit();
                     return (int)$existing['id'];
