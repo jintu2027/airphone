@@ -29,7 +29,8 @@ class RedPacketLifecycleTest extends TestCase
         $owner = DB::table('user_wallets')->where('tenant_id', $tenantId)->where('telegram_user_id', $ownerId)->first();
         $claimer = DB::table('user_wallets')->where('tenant_id', $tenantId)->where('telegram_user_id', 'claimer-1')->first();
         $this->assertSame(0, bccomp((string) $owner->available, '2.0000', 4));
-        $this->assertSame(0, bccomp((string) $owner->frozen, '3.0000', 4));
+        $expectedFrozen = bcsub('3.0000', $firstAmount, 4);
+        $this->assertSame(0, bccomp((string) $owner->frozen, $expectedFrozen, 4));
         $this->assertSame(0, bccomp((string) $claimer->available, $firstAmount, 4));
     }
 
