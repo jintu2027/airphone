@@ -29,7 +29,7 @@
 - 租户管理员不能跨租户读取数据
 - Laravel 数据库迁移和 Feature Tests
 
-Laravel API 当前仍是内部预览服务；必须先完成最新 CI、数据库集成/并发验收和安全检查，才考虑切换公网入口。SaaS 余额已与群内 U 完全分账；Telegram Update 用量可按平台配置的费率扣费，费率未配置时只记录不扣款。支付网关/充值到账流程尚未接入。
+Laravel API 当前仍是内部预览服务；必须先完成最新 CI、数据库集成/并发验收和安全检查，才考虑切换公网入口。SaaS 余额已与群内 U 完全分账；Telegram Update 用量可按平台配置的费率扣费，费率未配置时只记录不扣款。Stripe Checkout 与签名 Webhook 代码已接入，余额只在支付成功 Webhook 验证后入账；正式环境仍需配置 Stripe 密钥并完成真实支付验收。
 
 ## Vue 3 管理控制台
 
