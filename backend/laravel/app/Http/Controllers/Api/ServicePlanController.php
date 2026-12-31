@@ -67,17 +67,23 @@ final class ServicePlanController extends Controller
         $billingUnit = (string) $request->input('billing_unit');
         abort_if(bccomp($billingUnit, '0', 6) <= 0, 422, '计费单位必须大于零。');
 
-        DB::table('service_plan_rates')->updateOrInsert(
-            ['plan_id' => $planId, 'meter_code' => $meterCode],
-            [
-                'unit_name' => trim((string) $request->input('unit_name')),
-                'unit_price' => (string) $request->input('unit_price'),
-                'billing_unit' => $billingUnit,
-                'is_active' => $request->boolean('is_active', true),
-                'updated_at' => now(),
+        $rateValues = [
+            'unit_name' => trim((string) $request->input('unit_name')),
+            'unit_price' => (string) $request->input('unit_price'),
+            'billing_unit' => $billingUnit,
+            'is_active' => $request->boolean('is_active', true),
+            'updated_at' => now(),
+        ];
+        $existingRate = DB::table('service_plan_rates')->where('plan_id', $planId)->where('meter_code', $meterCode)->exists();
+        if ($existingRate) {
+            DB::table('service_plan_rates')->where('plan_id', $planId)->where('meter_code', $meterCode)->update($rateValues);
+        } else {
+            DB::table('service_plan_rates')->insert($rateValues + [
+                'plan_id' => $planId,
+                'meter_code' => $meterCode,
                 'created_at' => now(),
-            ],
-        );
+            ]);
+        }
 
         return response()->json([
             'message' => '套餐费率已保存。',
@@ -102,17 +108,22 @@ final class ServicePlanController extends Controller
         abort_unless($wallet, 404, '租户服务余额账户不存在。');
         abort_unless($wallet->currency === $plan->currency, 422, '套餐币种必须与租户服务余额账户一致。');
 
-        DB::table('tenant_subscriptions')->updateOrInsert(
-            ['tenant_id' => $tenantId],
-            [
-                'plan_id' => $plan->id,
-                'status' => $request->input('status', 'active'),
-                'starts_at' => now(),
-                'ends_at' => null,
-                'updated_at' => now(),
+        $subscriptionValues = [
+            'plan_id' => $plan->id,
+            'status' => $request->input('status', 'active'),
+            'starts_at' => now(),
+            'ends_at' => null,
+            'updated_at' => now(),
+        ];
+        $subscriptionExists = DB::table('tenant_subscriptions')->where('tenant_id', $tenantId)->exists();
+        if ($subscriptionExists) {
+            DB::table('tenant_subscriptions')->where('tenant_id', $tenantId)->update($subscriptionValues);
+        } else {
+            DB::table('tenant_subscriptions')->insert($subscriptionValues + [
+                'tenant_id' => $tenantId,
                 'created_at' => now(),
-            ],
-        );
+            ]);
+        }
 
         return response()->json(['message' => '租户套餐已更新。']);
     }
@@ -126,11 +137,11 @@ final class ServicePlanController extends Controller
             return response()->json(['message' => '套餐状态不正确。', 'errors' => $validator->errors()], 422);
         }
 
-        $updated = DB::table('service_plans')->where('id', $planId)->update([
+        abort_unless(DB::table('service_plans')->where('id', $planId)->exists(), 404, '套餐不存在。');
+        DB::table('service_plans')->where('id', $planId)->update([
             'status' => $request->string('status')->toString(),
             'updated_at' => now(),
         ]);
-        abort_if($updated === 0, 404, '套餐不存在或状态未变化。');
 
         return response()->json(['message' => '套餐状态已更新。']);
     }
