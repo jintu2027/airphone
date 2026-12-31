@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
@@ -20,6 +21,7 @@ interface ReconciliationReport {
 }
 
 const auth = useAuthStore()
+const router = useRouter()
 const report = ref<ReconciliationReport | null>(null)
 const loading = ref(false)
 const isSuperAdmin = computed(() => Boolean(auth.user?.is_super_admin))
@@ -81,7 +83,10 @@ onMounted(async () => {
       <h1>账务对账与异常检查</h1>
       <p>只读核对群内 U、SaaS 服务余额、红包结算、充值入账和运行队列。</p>
     </div>
-    <el-button type="primary" :loading="loading" :disabled="!isSuperAdmin" @click="runReconciliation">运行对账</el-button>
+    <div class="heading-actions">
+      <el-button @click="router.push('/operations/outbox')">Outbox 异常处理</el-button>
+      <el-button type="primary" :loading="loading" :disabled="!isSuperAdmin" @click="runReconciliation">运行对账</el-button>
+    </div>
   </section>
 
   <el-alert
