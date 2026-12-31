@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -35,6 +34,9 @@ final class TenantServiceCreditService
                 ->where('idempotency_key', $idempotencyKey)
                 ->first();
             if ($existing) {
+                if ($existing->entry_type !== $entryType || bccomp((string) $existing->amount_delta, $amount, 4) !== 0) {
+                    throw new RuntimeException('Idempotency key was already used with a different credit payload.');
+                }
                 return [
                     'ledger_entry_id' => (int) $existing->id,
                     'balance' => (string) $existing->balance_after,
@@ -99,6 +101,9 @@ final class TenantServiceCreditService
                 ->where('idempotency_key', $idempotencyKey)
                 ->first();
             if ($existing) {
+                if ($existing->meter_code !== $meterCode || bccomp((string) $existing->quantity, $quantity, 6) !== 0) {
+                    throw new RuntimeException('Idempotency key was already used with a different usage payload.');
+                }
                 return [
                     'usage_event_id' => (int) $existing->id,
                     'status' => (string) $existing->status,
@@ -250,8 +255,7 @@ final class TenantServiceCreditService
 
     private function assertPositiveDecimal(string $value, int $scale, int $integerDigits): void
     {
-        $pattern = '/^(0|[1-9][0-9]{0,'.($integerDigits - 1).' })(?:\\.([0-9]{1,'.$scale.'}))?$/';
-        $pattern = str_replace(' ', '', $pattern);
+        $pattern = '/^(0|[1-9][0-9]{0,'.($integerDigits - 1).'})(?:\\.([0-9]{1,'.$scale.'}))?$/';
         if (!preg_match($pattern, $value) || bccomp($value, '0', $scale) <= 0) {
             throw new InvalidArgumentException('Amount or quantity must be a positive decimal with supported precision.');
         }
