@@ -22,7 +22,7 @@ class RedPacketLifecycleTest extends TestCase
         $firstAmount = $service->claim($tenantId, $packetId, $chatId, 'claimer-1');
         $retryAmount = $service->claim($tenantId, $packetId, $chatId, 'claimer-1');
 
-        $this->assertSame($firstAmount, $retryAmount);
+        $this->assertSame(0, bccomp($firstAmount, $retryAmount, 4), 'A duplicate claim must return the same numeric amount regardless of database decimal string formatting.');
         $this->assertDatabaseCount('red_packet_claims', 1);
         $this->assertDatabaseCount('ledger_entries', 3);
 
