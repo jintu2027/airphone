@@ -12,6 +12,7 @@
 - Inline button 红包领取回调
 - U 余额冻结、领取转账、唯一领取约束及账本记录
 - Telegram Webhook received/processing/processed/failed 状态、失败重试和超时租约回收
+- Telegram 消息持久化 Outbox，worker 发送；网络结果不确定时标记 unknown，不盲目重发
 - 红包创建与领取幂等，避免 webhook 重放导致重复扣款/重复入账
 - 红包默认24小时过期，未领取冻结余额自动退款 worker
 - 红包结束时记录最低领取金额候选人，同金额按最早领取时间优先
