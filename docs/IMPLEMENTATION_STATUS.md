@@ -28,7 +28,7 @@ Last updated: 2026-12-31
 
 ## Not implemented — required before calling this a complete SaaS
 
-- [ ] Migrate pilot API to the originally selected Laravel 12 architecture
+- [~] Laravel 12 application skeleton, runtime config, API health route, Docker preview profile and CI test job added; business endpoints and production cutover remain pending
 - [ ] Vue 3 + TypeScript admin console with actual pages and API integration
 - [ ] Tenant/admin authentication, RBAC, MFA and tenant resource isolation
 - [ ] Tenant subscription, payment provider integration, SaaS service-credit wallet and metered billing (kept separate from group U)
@@ -54,4 +54,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-The latest workflow for commit `819fe04f4b06` completed successfully: PHP lint, red-packet amount/split unit tests and Docker image build. This does not prove a live Compose deployment, MySQL integration/concurrency behavior, real Telegram webhook delivery or production readiness. No server deployment or live Bot acceptance test has been performed in this session.
+The last completed pilot workflow for commit `819fe04f4b06` completed successfully: PHP lint, red-packet amount/split unit tests and Docker image build. This does not prove a live Compose deployment, MySQL integration/concurrency behavior, real Telegram webhook delivery or production readiness. The Laravel 12 foundation is newly committed and its dedicated CI job is queued/running; no successful Laravel test/build result is claimed until that workflow completes. No server deployment or live Bot acceptance test has been performed in this session.
