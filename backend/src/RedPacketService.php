@@ -147,7 +147,7 @@ final class RedPacketService {
             }
             $q=$this->db->prepare('UPDATE red_packets SET remaining_amount=?,remaining_count=?,status=?,next_round_candidate_telegram_user_id=?,next_round_candidate_amount=?,updated_at='.$nowSql.' WHERE id=?');
             $q->execute([$this->decimal($newRemaining),$newCount,$status,$candidateId,$candidateAmount,$packetId]);
-            $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at='.$nowSql.' WHERE id=? AND frozen>=?');
+            $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at='.$nowSql.' WHERE id=? AND ROUND(frozen,4)>=ROUND(?,4)');
             $decimalAmount=$this->decimal($amount);
             $q->execute([$decimalAmount,$owner['id'],$decimalAmount]);
             if ($q->rowCount() !== 1) throw new RuntimeException('红包领取失败：发起人冻结余额不足，需人工对账');
@@ -209,7 +209,7 @@ final class RedPacketService {
         $owner=$this->wallet((int)$packet['tenant_id'],(string)$packet['chat_id'],(string)$packet['owner_telegram_user_id'],true);
         if ($remaining > 0) {
             $nowSql = $this->nowExpression();
-            $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,frozen=frozen-?,updated_at='.$nowSql.' WHERE id=? AND frozen>=?');
+            $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,frozen=frozen-?,updated_at='.$nowSql.' WHERE id=? AND ROUND(frozen,4)>=ROUND(?,4)');
             $decimal=$this->decimal($remaining);
             $q->execute([$decimal,$decimal,$owner['id'],$decimal]);
             if ($q->rowCount() !== 1) throw new RuntimeException('红包退款失败：发起人冻结余额不足，需人工对账');
