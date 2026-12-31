@@ -184,15 +184,18 @@ bash deploy/backup-offsite.sh
 
 The helper creates and validates the local MySQL archive, encrypts it with the age public recipient key, uploads only the encrypted archive and SHA-256 sidecar, then downloads the remote archive stream to verify its checksum. Keep the matching age private identity offline and separate from the application host. The helper does not delete remote objects or configure retention; enforce versioning, lifecycle/retention, access logging and object-lock policy at the storage provider.
 
-To restore an encrypted off-site archive, first decrypt it to a protected local path using the separately held private identity, then validate and use the guarded restore helper:
+To restore an encrypted off-site archive, stop every application writer and use the dedicated guarded helper. Keep the age private identity outside the application host where possible:
 
 ```bash
-age -d -i /secure/airphone-backup.agekey -o /secure/airphone-restore.sql.gz /secure/airphone-backup.sql.gz.age
-gzip -t /secure/airphone-restore.sql.gz
-RESTORE_CONFIRM=YES RESTORE_WRITES_QUIESCED=YES bash deploy/restore-mysql.sh /secure/airphone-restore.sql.gz
+AGE_IDENTITY=/secure/airphone-backup.agekey \
+RCLONE_REMOTE_ARCHIVE='s3:your-private-bucket/airphone/airphone-mysql-YYYYMMDDTHHMMSSZ-PID.sql.gz.age' \
+RESTORE_CONFIRM=YES RESTORE_WRITES_QUIESCED=YES \
+bash deploy/restore-offsite.sh
 ```
 
-CI uses mocked age/rclone commands to test encryption/upload flow and checksum verification; it does not prove access to your actual cloud account. Provider retention, staging restore and point-in-time recovery still require operational acceptance.
+The helper downloads the encrypted archive and checksum sidecar, verifies SHA-256, decrypts into a mode-0700 temporary directory, validates gzip integrity, creates a pre-restore safety backup and then calls the guarded MySQL importer. It removes its temporary plaintext on exit. Keep writers stopped until schema/version checks and read-only ledger reconciliation pass.
+
+CI uses mocked age/rclone commands to test encryption/upload, remote checksum verification, decryption and restore guards; it does not prove access to your actual cloud account. Provider retention, staging restore and point-in-time recovery still require operational acceptance.
 - A guarded restore helper is available at `deploy/restore-mysql.sh`. First stop every application writer (Pilot API, Outbox worker, Laravel API and scheduler), verify the selected backup and ensure a maintenance window. Then run:
   ```bash
   RESTORE_CONFIRM=YES RESTORE_WRITES_QUIESCED=YES bash deploy/restore-mysql.sh backups/airphone-mysql-YYYYMMDDTHHMMSSZ-PID.sql.gz

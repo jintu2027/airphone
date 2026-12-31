@@ -33,6 +33,8 @@ jobs:
         run: bash deploy/tests/preflight-test.sh
       - name: Encrypted off-site backup upload test
         run: bash deploy/tests/backup-offsite-test.sh
+      - name: Off-site restore decryption and guard test
+        run: bash deploy/tests/restore-offsite-test.sh
 
   container-build:
     runs-on: ubuntu-latest

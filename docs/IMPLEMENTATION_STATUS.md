@@ -68,7 +68,7 @@ Last updated: 2026-12-31
 - [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
 - [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
 - [x] Local MySQL backup publishes atomically only after successful dump and gzip integrity verification; CI tests partial-failure cleanup, restore confirmation guards, invalid archives and pre-restore backup creation
-- [x] Age-encrypted offsite backup upload with remote SHA-256 verification and mocked CI coverage; [ ] provider retention policy, staging restore drill and point-in-time recovery
+- [x] Age-encrypted offsite backup upload and guarded decrypt/restore helper with remote SHA-256 verification and mocked CI coverage; [ ] provider retention policy, staging restore drill and point-in-time recovery
 - [ ] Security review, secrets rotation, production deployment/rollback and live Telegram acceptance
 - [ ] Staging browser acceptance of public SPA/API routing, cookie/CSRF/Origin behavior, production monitoring and connection-level flood controls
 
