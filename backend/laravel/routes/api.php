@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminAuthController;
+use App\Http\Controllers\Api\LedgerAdjustmentController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminRoleController;
 use App\Http\Controllers\Api\OperationsController;
