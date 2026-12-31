@@ -23,7 +23,7 @@ final class LedgerReconciliationService
             ->leftJoinSub($groupLedger, 'l', 'l.wallet_id', '=', 'w.id')
             ->select(['w.id as id', 'w.tenant_id', 'w.available', 'w.frozen', 'l.available_total', 'l.frozen_total'])
             ->orderBy('w.id')
-            ->chunkById($limit, function ($wallets) use (&$groupWalletsScanned, &$groupWalletIssues): void {
+            ->chunkById($limit, function ($wallets) use (&$groupWalletsScanned, &$groupWalletIssues, &$groupWalletDiscrepancyCount): void {
                 $groupWalletsScanned += $wallets->count();
                 foreach ($wallets as $wallet) {
                     $ledgerAvailable = (string) ($wallet->available_total ?? '0.0000');
@@ -55,7 +55,7 @@ final class LedgerReconciliationService
             ->leftJoinSub($serviceLedger, 'l', 'l.wallet_id', '=', 'w.id')
             ->select(['w.id as id', 'w.tenant_id', 'w.balance', 'l.balance_total'])
             ->orderBy('w.id')
-            ->chunkById($limit, function ($wallets) use (&$serviceWalletsScanned, &$serviceWalletIssues): void {
+            ->chunkById($limit, function ($wallets) use (&$serviceWalletsScanned, &$serviceWalletIssues, &$serviceWalletDiscrepancyCount): void {
                 $serviceWalletsScanned += $wallets->count();
                 foreach ($wallets as $wallet) {
                     $ledgerBalance = (string) ($wallet->balance_total ?? '0.0000');
@@ -104,7 +104,7 @@ final class LedgerReconciliationService
                 'r.refund_total', 'f.freeze_total',
             ])
             ->orderBy('p.id')
-            ->chunkById($limit, function ($packets) use (&$packetIssues, &$packetsScanned): void {
+            ->chunkById($limit, function ($packets) use (&$packetIssues, &$packetsScanned, &$packetDiscrepancyCount): void {
                 $packetsScanned += $packets->count();
                 foreach ($packets as $packet) {
                     $claimed = (string) ($packet->claim_total ?? '0.0000');
