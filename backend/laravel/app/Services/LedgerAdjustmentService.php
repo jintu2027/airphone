@@ -61,9 +61,10 @@ final class LedgerAdjustmentService
                 $same = $existing->wallet_type === $walletType
                     && (int) $existing->wallet_id === $walletId
                     && $existing->reason === trim($reason)
-                    && (string) ($existing->amount_delta ?? '') === (string) ($amountDelta ?? '')
-                    && (string) ($existing->available_delta ?? '') === (string) ($availableDelta ?? '')
-                    && (string) ($existing->frozen_delta ?? '') === (string) ($frozenDelta ?? '');
+                    && $existing->evidence_ref === $evidenceRef
+                    && $this->sameNullableDecimal($existing->amount_delta, $amountDelta)
+                    && $this->sameNullableDecimal($existing->available_delta, $availableDelta)
+                    && $this->sameNullableDecimal($existing->frozen_delta, $frozenDelta);
                 if (!$same) {
                     throw new RuntimeException('Adjustment idempotency key was reused with a different payload.');
                 }
@@ -104,6 +105,12 @@ final class LedgerAdjustmentService
     public function approve(int $requestId, int $adminId): array
     {
         return DB::transaction(function () use ($requestId, $adminId): array {
+            // Use wallet -> request -> audit-head lock order everywhere to reduce deadlock risk.
+            $reference = DB::table('ledger_adjustment_requests')->where('id', $requestId)->first();
+            if (!$reference) {
+                throw new RuntimeException('Adjustment request does not exist.');
+            }
+            $wallet = $this->lockWallet((int) $reference->tenant_id, $reference->wallet_type, (int) $reference->wallet_id);
             $request = DB::table('ledger_adjustment_requests')->where('id', $requestId)->lockForUpdate()->first();
             if (!$request || $request->status !== 'pending') {
                 throw new RuntimeException('Only a pending adjustment request can be approved.');
@@ -111,8 +118,6 @@ final class LedgerAdjustmentService
             if ((int) $request->requested_by === $adminId) {
                 throw new RuntimeException('The requester cannot approve their own adjustment.');
             }
-
-            $wallet = $this->lockWallet((int) $request->tenant_id, $request->wallet_type, (int) $request->wallet_id);
             $before = $this->walletSnapshot($request->wallet_type, $wallet);
 
             if ($request->wallet_type === 'service') {
@@ -315,6 +320,14 @@ final class LedgerAdjustmentService
             ksort($value, SORT_STRING);
         }
         return $value;
+    }
+
+    private function sameNullableDecimal(mixed $left, ?string $right): bool
+    {
+        if ($left === null || $right === null) {
+            return $left === null && $right === null;
+        }
+        return bccomp((string) $left, $right, 4) === 0;
     }
 
     private function assertSignedDecimal(?string $value): void
