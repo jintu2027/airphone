@@ -22,6 +22,45 @@ class TenantController extends Controller
         return response()->json(['data' => $query->paginate(25)]);
     }
 
+    public function updateStatus(Request $request, int $tenantId, \\App\\Services\\LedgerAdjustmentService $audit): JsonResponse
+    {
+        abort_unless($request->user()->is_super_admin, 403, '只有平台超级管理员可以变更租户状态。');
+
+        $validator = Validator::make($request->all(), [
+            'status' => ['required', 'in:active,suspended'],
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['message' => '租户状态变更参数不正确。', 'errors' => $validator->errors()], 422);
+        }
+
+        $nextStatus = (string) $request->input('status');
+        $result = DB::transaction(function () use ($tenantId, $nextStatus, $request, $audit): array {
+            $tenant = DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            abort_unless($tenant, 404, '租户不存在。');
+
+            $previousStatus = (string) $tenant->status;
+            if ($previousStatus === $nextStatus) {
+                return ['changed' => false, 'status' => $previousStatus];
+            }
+
+            DB::table('tenants')->where('id', $tenantId)->update(['status' => $nextStatus]);
+            $action = $nextStatus === 'suspended' ? 'tenant.suspended' : 'tenant.restored';
+            $audit->recordAuditEvent($tenantId, (int) $request->user()->id, $action, 'tenant', (string) $tenantId, [
+                'previous_status' => $previousStatus,
+                'new_status' => $nextStatus,
+                'reason' => trim((string) $request->input('reason')),
+            ]);
+
+            return ['changed' => true, 'status' => $nextStatus, 'previous_status' => $previousStatus];
+        }, 3);
+
+        return response()->json([
+            'data' => ['id' => $tenantId, 'status' => $result['status'], 'changed' => $result['changed']],
+            'message' => $result['changed'] ? '租户状态已更新。' : '租户状态未变化。',
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         abort_unless($request->user()->is_super_admin, 403, '只有平台超级管理员可以创建租户。');
