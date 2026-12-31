@@ -26,6 +26,17 @@ docker compose config
 docker compose build
 ```
 
+## Admin authentication and tenant isolation
+
+- Admin session credentials are issued only as encrypted, HttpOnly cookies; do not expose Sanctum access tokens to browser JavaScript.
+- Require MFA enrollment before protected admin operations when `ADMIN_MFA_REQUIRED=true`; validate TOTP or a one-time recovery code at login.
+- A challenge expires after five minutes and is invalidated after five failed attempts; verify the MFA endpoint rate limit independently.
+- A disabled administrator must be rejected on every authenticated request, even if a stale personal access token remains in storage.
+- Tenant administrators must supply their own `X-Tenant-ID`; a different tenant ID must not disclose data or permit mutation.
+- Verify cross-tenant denial for groups, member directories, bots, Outbox records, billing events, and admin/role management.
+- Removing a role or permission must take effect on the next request without requiring a new token.
+- Verify admin origin restrictions, login throttling, MFA throttling, logout token revocation, and audit-chain integrity.
+
 ## Payment/webhook safety checks
 
 - Verify Stripe signatures using the raw request body and a timestamp inside the configured tolerance.
