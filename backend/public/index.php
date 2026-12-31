@@ -5,6 +5,7 @@ require dirname(__DIR__) . '/src/Http.php';
 require dirname(__DIR__) . '/src/Database.php';
 require dirname(__DIR__) . '/src/TelegramBot.php';
 require dirname(__DIR__) . '/src/RedPacketService.php';
+require dirname(__DIR__) . '/src/AutoRedPacketService.php';
 
 use Airphone\Database;
 use Airphone\Http;
