@@ -55,6 +55,16 @@ final class RedPacketService {
             }
         }
         try {
+            // Serialize packet creation with tenant suspension so no new packet can
+            // be funded after the suspension transaction has committed.
+            $tenantLock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+            $tenantQuery = $this->db->prepare('SELECT status FROM tenants WHERE id=?'.$tenantLock);
+            $tenantQuery->execute([$tenantId]);
+            $tenant = $tenantQuery->fetch();
+            if (!$tenant || $tenant['status'] !== 'active') {
+                throw new RuntimeException('租户已暂停或不存在，不能创建新红包');
+            }
+
             if ($idempotencyKey !== null) {
                 $q=$this->db->prepare('SELECT id,chat_id,owner_telegram_user_id,total_amount,total_count FROM red_packets WHERE tenant_id=? AND idempotency_key=? LIMIT 1');
                 $q->execute([$tenantId,$idempotencyKey]);
