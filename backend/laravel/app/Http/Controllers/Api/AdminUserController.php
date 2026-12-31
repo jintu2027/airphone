@@ -59,6 +59,7 @@ final class AdminUserController extends Controller
         }
 
         $adminId = DB::transaction(function () use ($request, $tenantId, $roleIds): int {
+            app(\App\Services\TenantQuotaService::class)->assertWithinLimit($tenantId, 'admins');
             $adminId = DB::table('admin_users')->insertGetId([
                 'tenant_id' => $tenantId,
                 'name' => trim((string) $request->input('name')),
