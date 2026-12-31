@@ -1,8 +1,8 @@
 FROM composer:2 AS composer-bin
 
 FROM php:8.3-apache
-RUN apt-get update && apt-get install -y --no-install-recommends libzip-dev unzip
-RUN docker-php-ext-install pdo_mysql bcmath opcache
+RUN apt-get update && apt-get install -y --no-install-recommends libonig-dev unzip
+RUN docker-php-ext-install pdo_mysql bcmath opcache mbstring
 RUN a2enmod rewrite headers
 RUN rm -rf /var/lib/apt/lists/*
 COPY --from=composer-bin /usr/bin/composer /usr/bin/composer
