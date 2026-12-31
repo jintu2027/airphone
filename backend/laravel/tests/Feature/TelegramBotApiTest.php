@@ -1,0 +1,115 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AdminUser;
+use App\Models\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class TelegramBotApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_super_admin_can_provision_a_bot_without_exposing_its_token(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Bot Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+
+        $admin = AdminUser::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'bot-admin@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+        ]);
+
+        $token = '123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk';
+        Http::fake([
+            "https://api.telegram.org/bot{$token}/getMe" => Http::response([
+                'ok' => true,
+                'result' => ['id' => 123456789, 'username' => 'AirphoneDemoBot'],
+            ], 200),
+            "https://api.telegram.org/bot{$token}/setWebhook" => Http::response([
+                'ok' => true,
+                'result' => true,
+            ], 200),
+        ]);
+
+        $accessToken = $admin->createToken('test')->plainTextToken;
+        $response = $this->withHeader('Authorization', 'Bearer '.$accessToken)
+            ->postJson('/api/admin/bots', [
+                'tenant_id' => $tenant->id,
+                'bot_token' => $token,
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.bot_username', 'AirphoneDemoBot')
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.webhook_configured', true)
+            ->assertJsonMissing(['bot_token' => $token]);
+
+        $row = \Illuminate\Support\Facades\DB::table('telegram_bots')
+            ->where('bot_username', 'AirphoneDemoBot')
+            ->first();
+
+        $this->assertNotNull($row);
+        $this->assertSame('active', $row->status);
+        $this->assertNotSame($token, $row->bot_token_encrypted);
+
+        $packed = base64_decode($row->bot_token_encrypted, true);
+        $nonce = substr($packed, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $cipher = substr($packed, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $decrypted = sodium_crypto_secretbox_open($cipher, $nonce, hash('sha256', 'ci-bot-token-key', true));
+        $this->assertSame($token, $decrypted);
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_bot_remains_disabled_when_telegram_does_not_confirm_webhook(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Bot Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $admin = AdminUser::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'bot-fail@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+        ]);
+
+        $token = '123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk';
+        Http::fake([
+            "https://api.telegram.org/bot{$token}/getMe" => Http::response([
+                'ok' => true,
+                'result' => ['id' => 123456789, 'username' => 'AirphoneFailedBot'],
+            ], 200),
+            "https://api.telegram.org/bot{$token}/setWebhook" => Http::response([
+                'ok' => false,
+                'description' => 'Webhook rejected',
+            ], 200),
+        ]);
+
+        $accessToken = $admin->createToken('test')->plainTextToken;
+        $this->withHeader('Authorization', 'Bearer '.$accessToken)
+            ->postJson('/api/admin/bots', [
+                'tenant_id' => $tenant->id,
+                'bot_token' => $token,
+            ])
+            ->assertStatus(502)
+            ->assertJsonPath('data.status', 'disabled');
+
+        $this->assertDatabaseHas('telegram_bots', [
+            'bot_username' => 'AirphoneFailedBot',
+            'status' => 'disabled',
+        ]);
+    }
+}
