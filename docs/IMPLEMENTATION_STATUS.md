@@ -33,7 +33,7 @@ Last updated: 2026-12-31
 
 ## Still required before complete SaaS / production
 
-- [ ] Latest all-jobs CI run green, including Laravel production image and frontend build
+- [x] Latest all-jobs CI run green, including Laravel production image and frontend build
 - [ ] Production-grade HttpOnly cookie/session auth or equivalent XSS-resistant token handling
 - [ ] Enforce MFA enrollment policy for all privileged accounts before production
 - [ ] Admin user/role management UI, custom roles, role assignment and permission matrix
@@ -61,4 +61,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-The Laravel 12 and Vue CI pipelines have been exercised. The latest completed verification before the webhook, group-management and ledger-formatting changes passed Laravel feature tests, PHP lint, Pilot unit tests, Pilot Docker build and frontend typecheck/build; the Laravel production image was still building when that run was superseded. A new full run is required after the latest commits. No live server deployment, MySQL row-lock concurrency test, real Telegram acceptance test or production cutover is claimed.
+Latest complete GitHub Actions run: [52921217508](https://github.com/jintu2027/airphone/actions/runs/52921217508) — **success** on `bootstrap/minimal`. All five jobs passed: Laravel Composer validation, Laravel feature tests, Laravel production image build, PHP syntax and Pilot unit tests, frontend typecheck/build, Pilot Docker image build and Docker Compose validation. The test suite covers Laravel webhook authentication, durable update/outbox processing, Bot provisioning gate and Telegram group administration. These are CI/container build results only: no live server deployment, MySQL row-lock concurrency test, real Telegram acceptance test, backup restore test or production cutover is claimed.
