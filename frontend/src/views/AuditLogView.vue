@@ -54,7 +54,7 @@ async function verifyChain(): Promise<void> {
   try {
     const { data } = await api.get('/admin/operations/audit-chain/verify')
     chainResult.value = data.data
-    if (data.data.valid) ElMessage.success(\`审计链验证通过，共检查 \${data.data.scanned} 条事件\`)
+    if (data.data.valid) ElMessage.success(`审计链验证通过，共检查 ${data.data.scanned} 条事件`)
     else ElMessage.error(data.data.error || '审计链校验失败')
   } catch (error: unknown) {
     const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message
@@ -88,7 +88,7 @@ onMounted(loadEvents)
     </div>
     <div class="flex items-center gap-2">
       <el-tag v-if="chainResult" :type="chainResult.valid ? 'success' : 'danger'">
-        {{ chainResult.valid ? \`哈希链有效 · \${chainResult.scanned} 条\` : '哈希链异常' }}
+        {{ chainResult.valid ? `哈希链有效 · ${chainResult.scanned} 条` : '哈希链异常' }}
       </el-tag>
       <el-button :loading="verifying" @click="verifyChain">验证审计链</el-button>
       <el-button type="primary" :loading="loading" @click="loadEvents">刷新</el-button>
@@ -121,7 +121,7 @@ onMounted(loadEvents)
       <el-table-column label="操作者" min-width="180">
         <template #default="{ row }">
           <div>{{ row.actor_name || '系统/未知' }}</div>
-          <div class="muted">{{ row.actor_email || (row.actor_admin_id ? \`管理员 #\${row.actor_admin_id}\` : '') }}</div>
+          <div class="muted">{{ row.actor_email || (row.actor_admin_id ? `管理员 #${row.actor_admin_id}` : '') }}</div>
         </template>
       </el-table-column>
       <el-table-column prop="action" label="操作" min-width="190" />
