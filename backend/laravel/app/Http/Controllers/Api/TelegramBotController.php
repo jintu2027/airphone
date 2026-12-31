@@ -84,11 +84,11 @@ class TelegramBotController extends Controller
         $cipher = sodium_crypto_secretbox($token, $nonce, hash('sha256', $encryptionKey, true));
         $encryptedToken = base64_encode($nonce.$cipher);
 
+        $actorAdminId = (int) $request->user()->id;
         try {
-            $botId = DB::transaction(function () use ($tenantId, $username, $encryptedToken, $pathSecret, $headerSecret): int {
+            $botId = DB::transaction(function () use ($tenantId, $username, $encryptedToken, $pathSecret, $headerSecret, $actorAdminId): int {
                 app(\App\Services\TenantQuotaService::class)->assertWithinLimit($tenantId, 'bots');
-
-                return DB::table('telegram_bots')->insertGetId([
+                $id = DB::table('telegram_bots')->insertGetId([
                     'tenant_id' => $tenantId,
                     'bot_username' => $username,
                     'bot_token_encrypted' => $encryptedToken,
@@ -97,6 +97,12 @@ class TelegramBotController extends Controller
                     'status' => 'disabled',
                     'created_at' => now(),
                 ]);
+                app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                    $tenantId, $actorAdminId, 'bot.provisioning_started', 'telegram_bot', (string) $id,
+                    ['bot_username' => $username, 'status' => 'disabled'],
+                );
+
+                return $id;
             }, 3);
         } catch (QueryException) {
             return response()->json(['message' => 'Bot 已存在或无法创建 Bot 记录。'], 409);
@@ -125,7 +131,13 @@ class TelegramBotController extends Controller
             ], 502);
         }
 
-        DB::table('telegram_bots')->where('id', $botId)->update(['status' => 'active']);
+        DB::transaction(function () use ($botId, $tenantId, $username, $actorAdminId): void {
+            DB::table('telegram_bots')->where('id', $botId)->update(['status' => 'active']);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId, $actorAdminId, 'bot.activated', 'telegram_bot', (string) $botId,
+                ['bot_username' => $username, 'webhook_configured' => true],
+            );
+        }, 3);
 
         return response()->json([
             'data' => [
@@ -177,7 +189,13 @@ class TelegramBotController extends Controller
 
         // Disable delivery while the secret token is being rotated. If Telegram's
         // response is ambiguous, the Bot remains disabled until an operator retries.
-        DB::table('telegram_bots')->where('id', $botId)->update(['status' => 'disabled']);
+        DB::transaction(function () use ($bot, $botId, $request): void {
+            DB::table('telegram_bots')->where('id', $botId)->update(['status' => 'disabled']);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                (int) $bot->tenant_id, (int) $request->user()->id, 'bot.webhook_sync_started', 'telegram_bot', (string) $botId,
+                ['bot_username' => $bot->bot_username, 'status' => 'disabled'],
+            );
+        }, 3);
         $headerSecret = bin2hex(random_bytes(24));
         $webhookUrl = $baseUrl.'/api/telegram/webhook/'.$bot->webhook_path_secret;
 
@@ -202,10 +220,16 @@ class TelegramBotController extends Controller
             ], 502);
         }
 
-        DB::table('telegram_bots')->where('id', $botId)->update([
-            'webhook_secret_hash' => hash('sha256', $headerSecret),
-            'status' => 'active',
-        ]);
+        DB::transaction(function () use ($bot, $botId, $request, $headerSecret): void {
+            DB::table('telegram_bots')->where('id', $botId)->update([
+                'webhook_secret_hash' => hash('sha256', $headerSecret),
+                'status' => 'active',
+            ]);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                (int) $bot->tenant_id, (int) $request->user()->id, 'bot.webhook_synced', 'telegram_bot', (string) $botId,
+                ['bot_username' => $bot->bot_username, 'status' => 'active'],
+            );
+        }, 3);
 
         return response()->json([
             'message' => 'Webhook 已更新，已订阅群成员加入/离开和 Bot 群内状态事件。',
@@ -224,8 +248,15 @@ class TelegramBotController extends Controller
             $query->where('tenant_id', (int) $request->attributes->get('tenant_id'));
         }
 
-        $updated = $query->update(['status' => 'disabled']);
-        abort_if($updated === 0, 404, 'Bot 不存在或已停用。');
+        $bot = $query->first(['id', 'tenant_id', 'bot_username', 'status']);
+        abort_unless($bot, 404, 'Bot 不存在。');
+        DB::transaction(function () use ($bot, $request, $botId): void {
+            DB::table('telegram_bots')->where('id', $botId)->update(['status' => 'disabled']);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                (int) $bot->tenant_id, (int) $request->user()->id, 'bot.disabled', 'telegram_bot', (string) $botId,
+                ['bot_username' => $bot->bot_username, 'previous_status' => $bot->status, 'new_status' => 'disabled'],
+            );
+        }, 3);
 
         return response()->json(['message' => 'Bot 已在平台侧停用。Telegram webhook 可能仍会发送更新，但 Pilot 会按停用状态拒绝处理。']);
     }
