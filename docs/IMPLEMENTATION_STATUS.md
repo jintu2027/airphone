@@ -36,6 +36,9 @@ Last updated: 2026-12-31
 - [x] Telegram Update usage metering with idempotency, precise decimal arithmetic and four-decimal half-up rounding
 - [x] Stripe Checkout top-up order creation with idempotency
 - [x] Stripe webhook signature/timestamp validation, order/amount/currency matching and idempotent ledger credit
+- [x] Insufficient SaaS usage charge retry API and billing-page action after balance replenishment
+- [x] Read-only group U/SaaS ledger reconciliation, packet accounting invariants and missing payment/usage ledger checks
+- [x] Platform-only reconciliation API, CLI command and Vue operations page
 - [x] Explicit Telegram-user automatic packet authorization, single/daily/lifetime budgets and timezone-aware schedules
 - [x] Telegram commands for auto authorization, scheduling, revocation and owner-only resume
 - [x] Laravel scheduler container dispatches due automatic packets; packet creation, budget debit and Outbox insertion share a transaction
@@ -53,11 +56,12 @@ Last updated: 2026-12-31
 - [ ] Tenant suspension/restore, quotas, audit trail and admin activity history
 - [ ] Full Telegram join/leave synchronization, Telegram admin/member role verification and moderation actions
 - [ ] Live Stripe test account/webhook acceptance, payment reconciliation, refunds/disputes and automated insufficient-balance retry
-- [ ] Group U and SaaS ledger reconciliation command/API, invariant checks and discrepancy workflow
+- [ ] Reconciliation discrepancy workflow with immutable evidence and approved ledger-backed repair (current report is read-only)
 - [ ] Admin adjustment/refund dual control and immutable audit records
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
 - [ ] Rate limits and abuse controls for Telegram user commands and callbacks
-- [ ] MySQL 8 integration/concurrency tests (SQLite tests do not prove row-lock behavior)
+- [x] MySQL 8.4 integration test suite (30 tests, 163 assertions)
+- [ ] Multi-process concurrency stress tests for simultaneous claims, automatic budget reservations and payment webhook replays
 - [ ] Automatic packet budget/concurrency acceptance tests against MySQL 8 and real Telegram groups
 - [ ] Encrypted offsite backups, restore test, retention policy and point-in-time recovery
 - [ ] Security review, secrets rotation, production deployment/rollback and live Telegram acceptance
@@ -76,6 +80,6 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Full GitHub Actions run [52929342167](https://github.com/jintu2027/airphone/actions/runs/52929342167) passed all five jobs on commit `ba34ee5b9983be4120b7ba4fbb6c784e428bc6ed`: PHP syntax and Pilot unit tests, Laravel Composer validation and feature tests, Laravel production image build, Vue typecheck/build, Pilot container build and Docker Compose validation.
+Full GitHub Actions run 52931001048 (https://github.com/jintu2027/airphone/actions/runs/52931001048) passed all six jobs on commit 8378ffa655c5ef64009b31a9804b764582828ef4: Pilot PHP syntax/unit tests, Laravel Composer validation and SQLite feature tests, Laravel production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, and Laravel feature tests against MySQL 8.4.
 
-The passing suite includes automatic packet consent/budget/scheduler tests, owner-only schedule resume, Telegram command handling and precise service usage rounding. It does not establish MySQL row-lock concurrency, live Telegram/Stripe acceptance, production deployment, backup restore or public cutover.
+The MySQL 8.4 suite completed 30 tests and 163 assertions. It covers admin/RBAC, Bot and group APIs, webhook processing, automatic packet authorization/budgets/revocation/owner-only resume, SaaS credit/usage/retry, and ledger reconciliation. This is not a multi-process concurrency stress test and does not establish live Telegram/Stripe acceptance, production deployment, backup restore or public cutover.
