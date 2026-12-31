@@ -15,9 +15,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->api(prepend: [AuthenticateAdminCookie::class]);
         $middleware->alias([
             'permission' => RequireTenantPermission::class,
-            'admin.cookie' => AuthenticateAdminCookie::class,
             'admin.origin' => RequireAdminOrigin::class,
             'super-admin' => RequireSuperAdmin::class,
         ]);

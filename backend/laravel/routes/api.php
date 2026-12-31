@@ -31,7 +31,7 @@ Route::prefix('admin/auth')->middleware('admin.origin')->group(function (): void
     Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:admin-login');
     Route::post('/login/mfa', [AdminAuthController::class, 'verifyMfa'])->middleware('throttle:admin-mfa');
 
-    Route::middleware(['admin.cookie', 'auth:sanctum'])->group(function (): void {
+    Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/me', [AdminAuthController::class, 'me']);
         Route::post('/logout', [AdminAuthController::class, 'logout']);
         Route::post('/mfa/setup', [AdminAuthController::class, 'setupMfa'])->middleware('throttle:admin-mfa-setup');
@@ -40,7 +40,7 @@ Route::prefix('admin/auth')->middleware('admin.origin')->group(function (): void
     });
 });
 
-Route::middleware(['admin.origin', 'admin.cookie', 'auth:sanctum'])->prefix('admin')->group(function (): void {
+Route::middleware(['admin.origin', 'auth:sanctum'])->prefix('admin')->group(function (): void {
     Route::get('/tenants', [TenantController::class, 'index'])->middleware('permission:tenants.view');
     Route::post('/tenants', [TenantController::class, 'store'])->middleware('super-admin');
     Route::get('/bots', [TelegramBotController::class, 'index'])->middleware('permission:bots.view');
