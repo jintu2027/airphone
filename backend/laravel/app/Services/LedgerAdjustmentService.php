@@ -216,7 +216,10 @@ final class LedgerAdjustmentService
         $previous = str_repeat('0', 64);
         $scanned = 0;
         foreach (DB::table('admin_audit_events')->orderBy('id')->cursor() as $event) {
-            $details = is_string($event->details) ? $event->details : json_encode($event->details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $decodedDetails = is_string($event->details)
+                ? json_decode($event->details, true, 512, JSON_THROW_ON_ERROR)
+                : (array) $event->details;
+            $details = json_encode($this->canonicalize($decodedDetails), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             if (!hash_equals($previous, (string) $event->previous_hash)) {
                 return ['valid' => false, 'scanned' => $scanned, 'broken_event_id' => (int) $event->id, 'reason' => 'previous_hash_mismatch'];
             }
@@ -267,7 +270,7 @@ final class LedgerAdjustmentService
             throw new RuntimeException('Audit chain head is missing.');
         }
         $previous = (string) $head->last_hash;
-        $detailsJson = json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $detailsJson = json_encode($this->canonicalize($details), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $createdAt = now()->format('Y-m-d H:i:s');
         $hash = $this->auditHash($previous, $tenantId, $adminId, $action, $subjectType, $subjectId, $detailsJson, $createdAt);
         DB::table('admin_audit_events')->insert([
@@ -299,6 +302,19 @@ final class LedgerAdjustmentService
             $detailsJson,
             $createdAt,
         ]));
+    }
+
+    private function canonicalize(array $value): array
+    {
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = $this->canonicalize($item);
+            }
+        }
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+        return $value;
     }
 
     private function assertSignedDecimal(?string $value): void
