@@ -91,5 +91,10 @@ class AdminAuthenticationTest extends TestCase
             ->withHeader('X-Tenant-ID', (string) $otherTenant->id)
             ->getJson('/api/admin/tenants')
             ->assertNotFound();
+
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/admin/tenants')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $tenant->id);
     }
 }
