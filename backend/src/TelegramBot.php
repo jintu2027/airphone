@@ -11,13 +11,13 @@ final class TelegramBot {
 
     private RedPacketService $redPackets;
 
-    public function __construct(private PDO $db, private array $bot, ?RedPacketService $redPackets = null, private int $commandsPerMinute = 10) {
+    public function __construct(private PDO $db, private array $bot, ?RedPacketService $redPackets = null, private int $commandsPerMinute = 10, private string $tenantStatus = 'active') {
         $this->redPackets = $redPackets ?? new RedPacketService($db);
     }
 
     public static function authenticateWebhook(PDO $db, string $pathSecret, string $headerSecret): array {
         if ($headerSecret === '') throw new RuntimeException('Missing Telegram webhook secret');
-        $q=$db->prepare("SELECT * FROM telegram_bots WHERE webhook_path_secret=? AND status='active' LIMIT 1");
+        $q=$db->prepare("SELECT bots.*,tenants.status AS tenant_status FROM telegram_bots AS bots INNER JOIN tenants ON tenants.id=bots.tenant_id WHERE bots.webhook_path_secret=? AND bots.status='active' LIMIT 1");
         $q->execute([$pathSecret]); $bot=$q->fetch();
         if (!$bot || !hash_equals($bot['webhook_secret_hash'], hash('sha256',$headerSecret))) {
             throw new RuntimeException('Invalid Telegram webhook authentication');
@@ -72,6 +72,12 @@ final class TelegramBot {
             // Throttle command messages per Bot/chat/user. Callback claims are intentionally
             // excluded so a busy group cannot give some claimants a different chance to win.
             if (str_starts_with($text, '/') && !$this->consumeCommandRateLimit($chatId, $userId)) {
+                return;
+            }
+
+            if ($this->tenantStatus !== 'active'
+                && !preg_match('/^\\/(?:start|balance|cancelpacket|autostop)(?:@\\w+)?(?:\\s|$)/i', $text)) {
+                $this->send($chatId, '此租户当前已暂停，暂不能创建新红包、绑定群组或新增自动红包计划。现有红包仍可领取，发起人仍可撤销未领取部分。');
                 return;
             }
 
