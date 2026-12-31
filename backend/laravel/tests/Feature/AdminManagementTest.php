@@ -75,6 +75,24 @@ class AdminManagementTest extends TestCase
             'role_id' => $customRoleId,
             'tenant_id' => $tenantId,
         ]);
+        $this->assertDatabaseHas('admin_audit_events', [
+            'tenant_id' => $tenantId,
+            'action' => 'admin.created',
+            'subject_type' => 'admin_user',
+            'subject_id' => (string) $adminId,
+        ]);
+        $this->assertDatabaseHas('admin_audit_events', [
+            'tenant_id' => $tenantId,
+            'action' => 'role.created',
+            'subject_type' => 'admin_role',
+            'subject_id' => (string) $customRoleId,
+        ]);
+        $this->assertDatabaseHas('admin_audit_events', [
+            'tenant_id' => $tenantId,
+            'action' => 'admin.roles_updated',
+            'subject_type' => 'admin_user',
+            'subject_id' => (string) $adminId,
+        ]);
 
         $this->deleteJson('/api/admin/roles/'.$customRoleId.'?tenant_id='.$tenantId)
             ->assertStatus(409);
