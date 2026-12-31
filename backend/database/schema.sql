@@ -131,3 +131,22 @@ CREATE TABLE IF NOT EXISTS telegram_outbox (
  KEY idx_outbox_pending(status,available_at,id),
  CONSTRAINT fk_outbox_bot FOREIGN KEY(bot_id) REFERENCES telegram_bots(id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS telegram_group_members (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ tenant_id BIGINT UNSIGNED NOT NULL,
+ group_id BIGINT UNSIGNED NOT NULL,
+ chat_id VARCHAR(32) NOT NULL,
+ telegram_user_id VARCHAR(32) NOT NULL,
+ username VARCHAR(64) NULL,
+ first_name VARCHAR(255) NULL,
+ last_name VARCHAR(255) NULL,
+ is_bot TINYINT(1) NOT NULL DEFAULT 0,
+ first_seen_at DATETIME NOT NULL,
+ last_seen_at DATETIME NOT NULL,
+ last_update_id BIGINT UNSIGNED NULL,
+ UNIQUE KEY uq_group_member_seen(tenant_id,chat_id,telegram_user_id),
+ KEY idx_group_member_seen(group_id,last_seen_at),
+ CONSTRAINT fk_member_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+ CONSTRAINT fk_member_group FOREIGN KEY(group_id) REFERENCES telegram_groups(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
