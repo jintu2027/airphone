@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS red_packets (
  status ENUM('active','completed','expired','cancelled') NOT NULL,
  idempotency_key VARCHAR(160) NULL,
  expires_at DATETIME NOT NULL,
+ next_round_candidate_telegram_user_id VARCHAR(32) NULL,
+ next_round_candidate_amount DECIMAL(20,4) NULL,
  created_at DATETIME NOT NULL,
  updated_at DATETIME NULL,
  UNIQUE KEY uq_packet_idempotency(tenant_id,idempotency_key),
