@@ -15,10 +15,12 @@ const allMenu = [
   { path: '/billing', label: '服务计费', icon: 'Money', permission: 'billing.view' },
   { path: '/admins', label: '管理员管理', icon: 'UserFilled', permission: 'admins.manage' },
   { path: '/roles', label: '角色与权限', icon: 'Lock', permission: 'admins.manage' },
+  { path: '/operations', label: '账务对账', icon: 'DataLine', permission: 'super-admin' },
   { path: '/security', label: '账户安全', icon: 'Lock', permission: '' },
 ]
 const menu = computed(() => allMenu.filter((item) => {
   if (item.permission === '') return true
+  if (item.permission === 'super-admin') return Boolean(auth.user?.is_super_admin)
   if (auth.user?.is_super_admin) return true
   return Boolean(auth.user?.permissions.includes(item.permission))
 }))
