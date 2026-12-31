@@ -29,6 +29,10 @@ Bearer tokens are accepted in the testing environment for compatibility with fea
 - LARAVEL_APP_KEY must be unique, strong and backed up securely because it encrypts the cookie and MFA secrets.
 - The reverse proxy must use HTTPS in production so the Secure cookie is transmitted.
 
+## Mandatory enrollment
+
+ADMIN_MFA_REQUIRED defaults to true in production. When enabled, an administrator without MFA can only read their own profile, log out, start MFA setup and confirm MFA. All other admin API routes return HTTP 403 with code MFA_ENROLLMENT_REQUIRED. The Vue console routes the administrator to the account-security page until setup is complete. Set ADMIN_MFA_REQUIRED=false only for a controlled test environment or a documented emergency break-glass procedure; do not disable it in normal production operation.
+
 ## Security boundaries
 
 HttpOnly prevents JavaScript from reading the credential; it does not prevent an active XSS payload from issuing requests through the user's browser. Keep CSP/security headers, dependency updates, output escaping and mandatory MFA enforcement on the production checklist. SameSite=Lax and Origin validation provide defense in depth against cross-site request forgery. The admin UI/API remain an internal preview until public routing, CSP, live provider acceptance and the remaining production controls are completed.
