@@ -67,7 +67,3 @@ Artisan::command('admin:create {email} {--name=} {--tenant=} {--super-admin}', f
     $this->info('Administrator account created. Require MFA enrollment before production use.');
     return self::SUCCESS;
 })->purpose('Create a platform or tenant administrator without public registration');
-
-use Illuminate\Support\Facades\Schedule;
-
-// Domain jobs are registered here as they are migrated from the pilot.
