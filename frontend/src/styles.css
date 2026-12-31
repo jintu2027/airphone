@@ -87,3 +87,7 @@ h1 { margin: 0; color: #172235; font-size: 25px; font-weight: 700; }
 .permission-group-title { margin-bottom: 10px; color: #33435b; font-size: 13px; font-weight: 700; text-transform: capitalize; }
 .permission-group .el-checkbox-group { display: grid; gap: 7px; }
 @media (max-width: 640px) { .permission-groups { grid-template-columns: 1fr; } }
+
+.member-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.member-search { max-width: 380px; }
+@media (max-width: 640px) { .member-toolbar { align-items: stretch; } .member-search { max-width: none; flex: 1; } }
