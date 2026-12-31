@@ -69,6 +69,12 @@ final class TelegramBot {
             $this->rememberGroupMember($chatId, $m['from'] ?? [], $updateId);
             if ($text==='') return;
 
+            // Throttle command messages per Bot/chat/user. Callback claims are intentionally
+            // excluded so a busy group cannot give some claimants a different chance to win.
+            if (str_starts_with($text, '/') && !$this->consumeCommandRateLimit($chatId, $userId)) {
+                return;
+            }
+
             if (preg_match('/^\\/bind(?:@\\w+)?$/i',$text)) {
                 $type=(string)($m['chat']['type'] ?? '');
                 if (!in_array($type,['group','supergroup'],true)) {
@@ -318,6 +324,27 @@ final class TelegramBot {
         if ($method !== 'sendMessage') throw new RuntimeException('Unsupported Telegram outbox method');
         $this->telegram($method,$payload);
     }
+    private function consumeCommandRateLimit(string $chatId, string $userId): bool {
+        $limit = max(1, (int) (getenv('TELEGRAM_COMMANDS_PER_MINUTE') ?: 10));
+        $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+
+        if ($driver === 'mysql') {
+            $sql = "INSERT INTO telegram_command_rate_limits (bot_id,chat_id,telegram_user_id,window_started_at,hit_count,created_at,updated_at) VALUES (?,?,?,UTC_TIMESTAMP(),1,UTC_TIMESTAMP(),UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE hit_count=IF(window_started_at <= UTC_TIMESTAMP() - INTERVAL 60 SECOND,1,hit_count+1),window_started_at=IF(window_started_at <= UTC_TIMESTAMP() - INTERVAL 60 SECOND,UTC_TIMESTAMP(),window_started_at),updated_at=UTC_TIMESTAMP()";
+        } elseif ($driver === 'sqlite') {
+            $sql = "INSERT INTO telegram_command_rate_limits (bot_id,chat_id,telegram_user_id,window_started_at,hit_count,created_at,updated_at) VALUES (?,?,?,CURRENT_TIMESTAMP,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(bot_id,chat_id,telegram_user_id) DO UPDATE SET hit_count=CASE WHEN window_started_at <= datetime('now','-60 seconds') THEN 1 ELSE hit_count+1 END,window_started_at=CASE WHEN window_started_at <= datetime('now','-60 seconds') THEN CURRENT_TIMESTAMP ELSE window_started_at END,updated_at=CURRENT_TIMESTAMP";
+        } else {
+            return true;
+        }
+
+        $statement = $this->db->prepare($sql);
+        $statement->execute([(int) $this->bot['id'], $chatId, $userId]);
+        $query = $this->db->prepare('SELECT hit_count FROM telegram_command_rate_limits WHERE bot_id=? AND chat_id=? AND telegram_user_id=? LIMIT 1');
+        $query->execute([(int) $this->bot['id'], $chatId, $userId]);
+        $hits = (int) $query->fetchColumn();
+
+        return $hits <= $limit;
+    }
+
     private function nowExpression(): string {
         return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'CURRENT_TIMESTAMP' : 'UTC_TIMESTAMP()';
     }
