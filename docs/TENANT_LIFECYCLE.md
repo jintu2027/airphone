@@ -36,4 +36,4 @@ The suspension transition locks the tenant row. Packet creation and automatic di
 
 Suspension does not reverse prior ledger entries, delete Bots, remove groups, cancel existing packet claims, or erase automatic-packet authorization history. If a tenant should never resume, separately revoke authorizations and disable its Bots after handling outstanding packets and refunds.
 
-Quotas (Bot count, group count, administrator count and schedule count) are a separate enforcement layer and are not implied by the \`status\` field. They remain a follow-up item; do not describe tenant suspension as quota enforcement.
+Resource quotas are managed separately from the \`status\` field. Platform administrators can configure Bot, active-group, tenant-admin and active/paused schedule limits; see TENANT_QUOTAS.md. Suspension and quotas are independent controls.
