@@ -82,12 +82,16 @@ class AutoRedPacketTest extends TestCase
 
         $service->authorize($tenantId, $chatId, $userId, '1.0000', '2.0000', '4.0000', 'UTC');
         $scheduleId = $service->schedule($tenantId, $chatId, $userId, '1.0000', 1, 1, 1);
+        $this->assertGreaterThan(0, $scheduleId);
+        $this->assertDatabaseHas('auto_red_packet_schedules', ['id' => $scheduleId, 'status' => 'active']);
         DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
             'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
         ]);
 
-        $this->assertSame(0, $service->runDue());
-        $this->assertSame('paused', DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->value('status'));
+        $processed = $service->runDue();
+        $schedule = DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->first();
+        $this->assertSame(0, $processed, (string) ($schedule->last_error ?? 'no scheduler error recorded'));
+        $this->assertSame('paused', $schedule->status ?? null);
         $this->assertDatabaseHas('auto_red_packet_runs', ['schedule_id' => $scheduleId, 'status' => 'failed']);
         $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '0.0000', 4));
         $this->assertDatabaseCount('red_packets', 0);
