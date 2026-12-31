@@ -94,7 +94,7 @@ class TelegramBotController extends Controller
             return response()->json(['message' => 'Bot 已存在或无法创建 Bot 记录。'], 409);
         }
 
-        $webhookUrl = $baseUrl.'/telegram/webhook/'.$pathSecret;
+        $webhookUrl = $baseUrl.'/api/telegram/webhook/'.$pathSecret;
 
         try {
             $setWebhook = Http::timeout(10)->asJson()->post("https://api.telegram.org/bot{$token}/setWebhook", [
