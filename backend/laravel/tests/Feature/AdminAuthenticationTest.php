@@ -6,6 +6,7 @@ use App\Models\AdminUser;
 use App\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
@@ -33,8 +34,10 @@ class AdminAuthenticationTest extends TestCase
         $this->assertNotNull($cookie);
         $this->assertTrue($cookie->isHttpOnly());
         $this->assertSame('/api', $cookie->getPath());
+        $plainToken = Crypt::decryptString($cookie->getValue());
+        $this->assertMatchesRegularExpression('/^[0-9]+\\|[A-Za-z0-9]+$/', $plainToken);
 
-        $this->withCookie('airphone_admin_auth', $cookie->getValue())
+        $this->withHeader('Cookie', 'airphone_admin_auth='.$cookie->getValue())
             ->getJson('/api/admin/auth/me')
             ->assertOk()
             ->assertJsonPath('user.email', 'root@example.test');
