@@ -43,7 +43,7 @@ Last updated: 2026-12-31
 - [x] Telegram observed-member directory, message/callback activity tracking, tenant-scoped search API and Vue page
 - [ ] Full Telegram join/leave synchronization, Telegram administrator/member role verification and moderation actions
 - [ ] Telegram membership sync, member-role verification and full membership permission checks
-- [ ] Tenant subscription, payment integration, separate SaaS service-credit ledger and metered billing
+- [x] Separate SaaS service wallet/ledger, pay-as-you-go subscription, plan/rate management API/UI and Telegram Update metering with idempotent usage charging\n- [ ] Payment provider integration, verified top-up settlement/webhooks, payment reconciliation and automated insufficient-balance retry
 - [ ] Automated red packets, explicit user consent, budget caps and scheduler
 - [ ] Admin adjustment/refund dual control and ledger reconciliation
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
@@ -63,4 +63,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Historical full CI run [52921894068](https://github.com/jintu2027/airphone/actions/runs/52921894068) passed all five jobs before the observed-member directory changes. The latest member-directory changes include new Laravel migrations, tenant-scoped API tests, webhook tracking tests and frontend type/build changes; their full CI run is pending and must pass before this stage is considered verified. No live server deployment, Telegram live acceptance, MySQL row-lock concurrency test, backup restore test or production cutover is claimed.
+Full CI run [52925304079](https://github.com/jintu2027/airphone/actions/runs/52925304079) passed all five jobs for the group member directory, service wallet/ledger and usage charging foundation. Subsequent plan/rate management API and UI changes are committed after that run; their verification is pending in the latest CI run. No live payment settlement, production deployment, MySQL row-lock concurrency test, backup restore test or production cutover is claimed.
