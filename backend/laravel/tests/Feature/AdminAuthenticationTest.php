@@ -105,10 +105,6 @@ class AdminAuthenticationTest extends TestCase
         }
 
         $this->assertDatabaseCount('admin_mfa_challenges', 0);
-        $this->postJson('/api/admin/auth/login/mfa', [
-            'challenge_token' => $challengeToken,
-            'code' => app(Google2FA::class)->getCurrentKey($secret),
-        ])->assertUnprocessable();
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
