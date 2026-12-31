@@ -72,6 +72,25 @@ class TenantServiceBillingTest extends TestCase
         $this->assertDatabaseCount('tenant_service_ledger_entries', 0);
     }
 
+    public function test_usage_charge_rounds_half_up_without_truncating_fractional_precision(): void
+    {
+        [$tenantId, $walletId] = $this->createTenantWallet('Rounding Tenant', '1.0000');
+        $planId = $this->createPlan($tenantId, '0.12345678');
+        $service = app(TenantServiceCreditService::class);
+
+        $usage = $service->recordUsage($tenantId, 'telegram_update', '1', 'telegram:update:rounding:1');
+
+        $this->assertSame('charged', $usage['status']);
+        $this->assertSame('0.1235', $usage['amount']);
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'), '0.8765', 4));
+        $this->assertDatabaseHas('service_usage_events', [
+            'tenant_id' => $tenantId,
+            'plan_rate_id' => DB::table('service_plan_rates')->where('plan_id', $planId)->value('id'),
+            'amount' => '0.1235',
+            'status' => 'charged',
+        ]);
+    }
+
     private function createTenantWallet(string $name, string $balance): array
     {
         $tenantId = DB::table('tenants')->insertGetId([
