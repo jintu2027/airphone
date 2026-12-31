@@ -47,6 +47,7 @@ fi
 
 write_env
 sed -i 's/APP_ENCRYPTION_KEY=.*/APP_ENCRYPTION_KEY=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff/' "$TMP/.env"
+printf '%s\\n' 'LARAVEL_APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' >> "$TMP/.env"
 ENV_FILE="$TMP/.env" "$ROOT_DIR/deploy/preflight.sh" --with-laravel
 grep -q -- "--profile laravel" "$DOCKER_COMPOSE_CAPTURE"
 
