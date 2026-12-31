@@ -20,6 +20,16 @@ const tenantName = ref('')
 const page = ref(1)
 const total = ref(0)
 const canCreate = computed(() => Boolean(auth.user?.is_super_admin))
+const quotaDialogVisible = ref(false)
+const quotaSaving = ref(false)
+const quotaTenant = ref<TenantRow | null>(null)
+const quotaForm = reactive({
+  max_bots: null as number | null,
+  max_groups: null as number | null,
+  max_admins: null as number | null,
+  max_auto_schedules: null as number | null,
+  reason: '',
+})
 
 async function loadTenants(): Promise<void> {
   loading.value = true
@@ -33,6 +43,46 @@ async function loadTenants(): Promise<void> {
     ElMessage.error(message || '租户列表加载失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function openQuotaDialog(row: TenantRow): Promise<void> {
+  try {
+    const { data } = await api.get(`/admin/tenants/${row.id}/quotas`)
+    quotaTenant.value = row
+    quotaForm.max_bots = data.data.max_bots === null ? null : Number(data.data.max_bots)
+    quotaForm.max_groups = data.data.max_groups === null ? null : Number(data.data.max_groups)
+    quotaForm.max_admins = data.data.max_admins === null ? null : Number(data.data.max_admins)
+    quotaForm.max_auto_schedules = data.data.max_auto_schedules === null ? null : Number(data.data.max_auto_schedules)
+    quotaForm.reason = ''
+    quotaDialogVisible.value = true
+  } catch (error: unknown) {
+    const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message
+    ElMessage.error(message || '租户配额加载失败')
+  }
+}
+
+async function saveQuotas(): Promise<void> {
+  if (!quotaTenant.value || quotaForm.reason.trim().length < 10) {
+    ElMessage.warning('请填写至少 10 个字符的配额调整原因')
+    return
+  }
+  quotaSaving.value = true
+  try {
+    await api.put(`/admin/tenants/${quotaTenant.value.id}/quotas`, {
+      max_bots: quotaForm.max_bots,
+      max_groups: quotaForm.max_groups,
+      max_admins: quotaForm.max_admins,
+      max_auto_schedules: quotaForm.max_auto_schedules,
+      reason: quotaForm.reason.trim(),
+    })
+    ElMessage.success('租户配额已更新')
+    quotaDialogVisible.value = false
+  } catch (error: unknown) {
+    const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message
+    ElMessage.error(message || '租户配额更新失败')
+  } finally {
+    quotaSaving.value = false
   }
 }
 
@@ -109,6 +159,7 @@ onMounted(loadTenants)
       <el-table-column prop="created_at" label="创建时间" min-width="190" />
       <el-table-column v-if="canCreate" label="操作" width="140" fixed="right">
         <template #default="{ row }">
+          <el-button link @click="openQuotaDialog(row)">资源配额</el-button>
           <el-button
             link
             :type="row.status === 'active' ? 'warning' : 'success'"
@@ -132,6 +183,38 @@ onMounted(loadTenants)
       />
     </div>
   </el-card>
+
+  <el-dialog v-model="quotaDialogVisible" :title="`资源配额：${quotaTenant?.name || ''}`" width="min(560px, 92vw)">
+    <el-alert
+      title="留空表示不限量。配额会在创建机器人、绑定群组、创建管理员和新建自动红包计划时生效。"
+      type="info"
+      :closable="false"
+      class="mb-16"
+    />
+    <el-form label-position="top">
+      <div class="grid grid-cols-2 gap-3">
+        <el-form-item label="机器人数量上限">
+          <el-input-number v-model="quotaForm.max_bots" :min="1" :max="1000000" :precision="0" clearable class="w-full" />
+        </el-form-item>
+        <el-form-item label="群组数量上限">
+          <el-input-number v-model="quotaForm.max_groups" :min="1" :max="1000000" :precision="0" clearable class="w-full" />
+        </el-form-item>
+        <el-form-item label="管理员数量上限">
+          <el-input-number v-model="quotaForm.max_admins" :min="1" :max="1000000" :precision="0" clearable class="w-full" />
+        </el-form-item>
+        <el-form-item label="自动红包计划上限">
+          <el-input-number v-model="quotaForm.max_auto_schedules" :min="1" :max="1000000" :precision="0" clearable class="w-full" />
+        </el-form-item>
+      </div>
+      <el-form-item label="调整原因（10–1000 字）" required>
+        <el-input v-model="quotaForm.reason" type="textarea" :rows="3" maxlength="1000" show-word-limit />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="quotaDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="quotaSaving" :disabled="quotaForm.reason.trim().length < 10" @click="saveQuotas">保存配额</el-button>
+    </template>
+  </el-dialog>
 
   <el-dialog v-model="dialogVisible" title="创建租户" width="min(440px, 92vw)">
     <el-form label-position="top" @submit.prevent="createTenant">
