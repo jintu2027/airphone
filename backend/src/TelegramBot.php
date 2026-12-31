@@ -96,6 +96,17 @@ final class TelegramBot {
                 } catch (\Throwable $e) {
                     $this->send($chatId,$e->getMessage());
                 }
+            } elseif (preg_match('/^\\/cancelpacket(?:@\\w+)?\\s+([0-9]{1,20})$/i',$text,$matches)) {
+                if (!$this->groupBound($chatId)) {
+                    $this->send($chatId,'请先由群管理员在群内执行 /bind。');
+                    return;
+                }
+                try {
+                    $refund=(new RedPacketService($this->db))->cancel((int)$this->bot['tenant_id'],(int)$matches[1],$chatId,$userId);
+                    $this->send($chatId,'红包已撤销，未领取余额已退回：'.$refund.' U');
+                } catch (\\Throwable $e) {
+                    $this->send($chatId,$e->getMessage());
+                }
             }
         }
 
