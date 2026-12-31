@@ -6,6 +6,7 @@ import {
   DataLine,
   Expand,
   Fold,
+  Lock,
   OfficeBuilding,
 } from '@element-plus/icons-vue'
 import 'element-plus/dist/index.css'
@@ -19,5 +20,6 @@ app.component('ChatDotRound', ChatDotRound)
 app.component('DataLine', DataLine)
 app.component('Expand', Expand)
 app.component('Fold', Fold)
+app.component('Lock', Lock)
 app.component('OfficeBuilding', OfficeBuilding)
 app.mount('#app')
