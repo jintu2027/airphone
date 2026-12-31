@@ -16,7 +16,7 @@ Last updated: 2026-12-31
 - [x] /start, /balance and /redpacket amount count commands
 - [x] Inline-button claim callback
 - [x] Transactional wallet freeze and claim settlement with row locks and idempotent ledger keys
-- [x] 24-hour default packet expiry, expiry check during claim, and scheduled unclaimed-balance refund worker
+- [x] 24-hour default packet expiry, expiry check during claim, scheduled unclaimed-balance refund worker, and sender cancellation/refund
 - [x] Smallest-claimant next-round candidate; equal amounts break by earliest claim timestamp, then claim row ID
 - [x] Durable Telegram sendMessage outbox with unique update/sequence keys and a Compose worker
 - [x] Ambiguous send outcomes become unknown and are not blindly retried; explicit Telegram rejection is marked failed
