@@ -1,0 +1,94 @@
+<?php
+declare(strict_types=1);
+namespace Airphone;
+
+use PDO;
+use RuntimeException;
+
+final class TelegramBot {
+    public function __construct(private PDO $db, private array $bot) {}
+
+    public static function authenticateWebhook(PDO $db, string $pathSecret, string $headerSecret): array {
+        if ($headerSecret === '') throw new RuntimeException('Missing Telegram webhook secret');
+        $q=$db->prepare("SELECT * FROM telegram_bots WHERE webhook_path_secret=? AND status='active' LIMIT 1");
+        $q->execute([$pathSecret]); $bot=$q->fetch();
+        if (!$bot || !hash_equals($bot['webhook_secret_hash'], hash('sha256',$headerSecret))) {
+            throw new RuntimeException('Invalid Telegram webhook authentication');
+        }
+        return $bot;
+    }
+
+    public function handle(array $update): void {
+        $updateId=(int)($update['update_id'] ?? 0);
+        if ($updateId < 1) return;
+        $q=$this->db->prepare('INSERT IGNORE INTO telegram_updates (bot_id,update_id,received_at) VALUES (?,?,UTC_TIMESTAMP())');
+        $q->execute([(int)$this->bot['id'],$updateId]);
+        if ($q->rowCount() === 0) return;
+
+        if (isset($update['message'])) {
+            $m=$update['message']; $chatId=(string)($m['chat']['id'] ?? '');
+            $userId=(string)($m['from']['id'] ?? ''); $text=trim((string)($m['text'] ?? ''));
+            if ($chatId==='' || $userId==='' || $text==='') return;
+            if (preg_match('/^\/start(?:@\w+)?$/i',$text)) {
+                $this->send($chatId,"欢迎使用群红包机器人。\n/balance 查看U余额\n/redpacket 金额 份数 发起红包");
+            } elseif (preg_match('/^\/balance(?:@\w+)?$/i',$text)) {
+                $q=$this->db->prepare('SELECT available,frozen FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?');
+                $q->execute([(int)$this->bot['tenant_id'],$chatId,$userId]); $w=$q->fetch();
+                $this->send($chatId,'可用U：'.($w['available'] ?? '0.0000').'\n冻结U：'.($w['frozen'] ?? '0.0000'));
+            } elseif (preg_match('/^\/redpacket(?:@\w+)?\s+([0-9]+(?:\.[0-9]{1,4})?)\s+([0-9]{1,3})$/i',$text,$matches)) {
+                try {
+                    $id=(new RedPacketService($this->db))->create((int)$this->bot['tenant_id'],$chatId,$userId,$matches[1],(int)$matches[2]);
+                    $keyboard=['inline_keyboard'=>[[['text'=>'🧧 领取红包','callback_data'=>'claim:'.$id]]]];
+                    $this->send($chatId,'🧧 红包已发出！金额 '.$matches[1].' U，'.$matches[2].' 份。',['reply_markup'=>$keyboard]);
+                } catch (\Throwable $e) { $this->send($chatId,$e->getMessage()); }
+            }
+        }
+
+        if (isset($update['callback_query'])) {
+            $c=$update['callback_query']; $data=(string)($c['data'] ?? '');
+            $chatId=(string)($c['message']['chat']['id'] ?? '');
+            $userId=(string)($c['from']['id'] ?? '');
+            if (preg_match('/^claim:([0-9]+)$/',$data,$m) && $chatId!=='' && $userId!=='') {
+                try {
+                    $amount=(new RedPacketService($this->db))->claim((int)$this->bot['tenant_id'],(int)$m[1],$chatId,$userId);
+                    $this->answerCallback((string)$c['id'],'领取成功：'.$amount.' U');
+                    $this->send($chatId,'🎉 领取成功，获得 '.$amount.' U');
+                } catch (\Throwable $e) { $this->answerCallback((string)$c['id'],$e->getMessage()); }
+            }
+        }
+    }
+
+    private function token(): string {
+        $key=getenv('APP_ENCRYPTION_KEY') ?: '';
+        if ($key==='') throw new RuntimeException('APP_ENCRYPTION_KEY is not configured');
+        $raw=base64_decode($this->bot['bot_token_encrypted'],true);
+        if ($raw===false || strlen($raw)<SODIUM_CRYPTO_SECRETBOX_NONCEBYTES+SODIUM_CRYPTO_SECRETBOX_MACBYTES) throw new RuntimeException('Invalid encrypted bot token');
+        $nonce=substr($raw,0,SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $cipher=substr($raw,SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $plain=sodium_crypto_secretbox_open($cipher,$nonce,hash('sha256',$key,true));
+        if ($plain===false) throw new RuntimeException('Unable to decrypt bot token');
+        return $plain;
+    }
+
+    private function telegram(string $method,array $payload): array {
+        $url='https://api.telegram.org/bot'.$this->token().'/'.$method;
+        $ctx=stream_context_create(['http'=>[
+            'method'=>'POST',
+            'header'=>"Content-Type: application/json\r\n",
+            'content'=>json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),
+            'timeout'=>8,
+            'ignore_errors'=>true
+        ]]);
+        $body=file_get_contents($url,false,$ctx);
+        if ($body===false) throw new RuntimeException('Telegram API network error');
+        $result=json_decode($body,true);
+        if (!is_array($result) || !($result['ok'] ?? false)) throw new RuntimeException('Telegram API rejected request');
+        return $result;
+    }
+    private function send(string $chatId,string $text,array $extra=[]): void {
+        $this->telegram('sendMessage',array_merge(['chat_id'=>$chatId,'text'=>$text],$extra));
+    }
+    private function answerCallback(string $id,string $text): void {
+        $this->telegram('answerCallbackQuery',['callback_query_id'=>$id,'text'=>$text,'show_alert'=>false]);
+    }
+}
