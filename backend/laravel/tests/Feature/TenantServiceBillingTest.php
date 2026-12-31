@@ -128,6 +128,60 @@ class TenantServiceBillingTest extends TestCase
         $this->assertDatabaseCount('tenant_service_ledger_entries', 2);
     }
 
+    public function test_idempotency_keys_reject_reused_keys_with_changed_credit_or_usage_payloads(): void
+    {
+        [$tenantId] = $this->createTenantWallet('Idempotency Tenant', '5.0000');
+        $this->createPlan($tenantId, '0.25000000');
+        $service = app(TenantServiceCreditService::class);
+
+        $service->credit($tenantId, '2.0000', 'payment:stable:credit-1');
+        try {
+            $service->credit($tenantId, '3.0000', 'payment:stable:credit-1');
+            $this->fail('A credit idempotency key must not be reused with a different amount.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('different credit payload', $exception->getMessage());
+        }
+
+        $service->recordUsage($tenantId, 'telegram_update', '2', 'usage:stable:event-1');
+        try {
+            $service->recordUsage($tenantId, 'telegram_update', '3', 'usage:stable:event-1');
+            $this->fail('A usage idempotency key must not be reused with a different quantity.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('different usage payload', $exception->getMessage());
+        }
+
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('tenant_id', $tenantId)->value('balance'), '6.5000', 4));
+        $this->assertDatabaseCount('tenant_service_ledger_entries', 2);
+        $this->assertDatabaseCount('service_usage_events', 1);
+    }
+
+    public function test_usage_retry_cannot_charge_another_tenants_wallet_or_event(): void
+    {
+        [$ownerTenantId] = $this->createTenantWallet('Usage Owner Tenant', '0.1000');
+        $this->createPlan($ownerTenantId, '1.00000000');
+        $service = app(TenantServiceCreditService::class);
+        $usage = $service->recordUsage($ownerTenantId, 'telegram_update', '1', 'usage:owner:event-1');
+        $this->assertSame('insufficient_balance', $usage['status']);
+
+        [$otherTenantId] = $this->createTenantWallet('Other Tenant', '20.0000');
+        $this->createPlan($otherTenantId, '0.01000000');
+
+        try {
+            $service->retryInsufficientUsage($otherTenantId, (int) $usage['usage_event_id']);
+            $this->fail('A tenant must not retry another tenant\'s usage event.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('Usage event does not exist', $exception->getMessage());
+        }
+
+        $this->assertSame('0.1000', (string) DB::table('tenant_service_wallets')->where('tenant_id', $ownerTenantId)->value('balance'));
+        $this->assertSame('20.0000', (string) DB::table('tenant_service_wallets')->where('tenant_id', $otherTenantId)->value('balance'));
+        $this->assertDatabaseHas('service_usage_events', [
+            'id' => $usage['usage_event_id'],
+            'tenant_id' => $ownerTenantId,
+            'status' => 'insufficient_balance',
+        ]);
+    }
+
     private function createTenantWallet(string $name, string $balance): array
     {
         $tenantId = DB::table('tenants')->insertGetId([
