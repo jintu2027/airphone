@@ -48,7 +48,7 @@ async function confirmSetup(): Promise<void> {
 }
 
 async function copyRecoveryCodes(): Promise<void> {
-  await navigator.clipboard.writeText(recoveryCodes.value.join('\\n'))
+    <el-button @click="copyRecoveryCodes">复制全部恢复码</el-button>
   ElMessage.success('恢复码已复制')
 }
 
@@ -136,6 +136,6 @@ async function disableMfa(): Promise<void> {
     <div class="recovery-grid">
       <code v-for="item in recoveryCodes" :key="item">{{ item }}</code>
     </div>
-    <el-button @click="navigator.clipboard?.writeText(recoveryCodes.join('\n'))">复制全部恢复码</el-button>
+    <el-button @click="copyRecoveryCodes">复制全部恢复码</el-button>
   </el-card>
 </template>
