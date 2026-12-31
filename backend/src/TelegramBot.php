@@ -6,6 +6,9 @@ use PDO;
 use RuntimeException;
 
 final class TelegramBot {
+    private ?int $activeUpdateId = null;
+    private int $outboxSequence = 0;
+
     public function __construct(private PDO $db, private array $bot) {}
 
     public static function authenticateWebhook(PDO $db, string $pathSecret, string $headerSecret): array {
@@ -31,6 +34,8 @@ final class TelegramBot {
         $q->execute([$botId,$updateId]);
         if ($q->rowCount() !== 1) return;
 
+        $this->activeUpdateId=$updateId;
+        $this->outboxSequence=0;
         try {
             $this->processUpdate($update,$updateId);
             $q=$this->db->prepare("UPDATE telegram_updates SET status='processed',processed_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),last_error=NULL WHERE bot_id=? AND update_id=? AND status='processing'");
@@ -40,6 +45,9 @@ final class TelegramBot {
             $q=$this->db->prepare("UPDATE telegram_updates SET status='failed',last_error=?,updated_at=UTC_TIMESTAMP() WHERE bot_id=? AND update_id=? AND status='processing'");
             $q->execute([$message,$botId,$updateId]);
             throw $e;
+        } finally {
+            $this->activeUpdateId=null;
+            $this->outboxSequence=0;
         }
     }
 
@@ -142,7 +150,20 @@ final class TelegramBot {
         return $result;
     }
     private function send(string $chatId,string $text,array $extra=[]): void {
-        $this->telegram('sendMessage',array_merge(['chat_id'=>$chatId,'text'=>$text],$extra));
+        $payload=array_merge(['chat_id'=>$chatId,'text'=>$text],$extra);
+        if ($this->activeUpdateId === null) {
+            $this->telegram('sendMessage',$payload);
+            return;
+        }
+        $sequence=++$this->outboxSequence;
+        $key='update:'.$this->activeUpdateId.':message:'.$sequence;
+        $q=$this->db->prepare("INSERT IGNORE INTO telegram_outbox (bot_id,idempotency_key,method,payload,status,attempts,available_at,created_at,updated_at) VALUES (?,?, 'sendMessage',?,'pending',0,UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+        $q->execute([(int)$this->bot['id'],$key,json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)]);
+    }
+
+    public function deliverOutbox(string $method,array $payload): void {
+        if ($method !== 'sendMessage') throw new RuntimeException('Unsupported Telegram outbox method');
+        $this->telegram($method,$payload);
     }
     private function answerCallback(string $id,string $text): void {
         $this->telegram('answerCallbackQuery',['callback_query_id'=>$id,'text'=>$text,'show_alert'=>false]);
