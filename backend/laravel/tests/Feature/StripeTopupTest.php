@@ -277,6 +277,78 @@ class StripeTopupTest extends TestCase
 
 
 
+
+    public function test_refund_webhook_is_held_for_manual_reconciliation_without_silently_changing_wallet(): void
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Stripe Refund Review Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $walletId = DB::table('tenant_service_wallets')->insertGetId([
+            'tenant_id' => $tenantId,
+            'currency' => 'USD',
+            'balance' => '10.0000',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orderId = DB::table('payment_orders')->insertGetId([
+            'tenant_id' => $tenantId,
+            'order_number' => '01JGF000000000000000000003',
+            'amount' => '10.0000',
+            'currency' => 'USD',
+            'provider' => 'stripe',
+            'provider_reference' => 'cs_test_refund_1',
+            'status' => 'paid',
+            'idempotency_key' => 'topup-refund-review-1',
+            'paid_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('tenant_service_ledger_entries')->insert([
+            'tenant_id' => $tenantId,
+            'wallet_id' => $walletId,
+            'entry_type' => 'topup',
+            'amount_delta' => '10.0000',
+            'balance_after' => '10.0000',
+            'reference_type' => 'payment_order',
+            'reference_id' => (string) $orderId,
+            'idempotency_key' => 'payment-order:'.$orderId,
+            'description' => 'Original verified top-up',
+            'created_at' => now(),
+        ]);
+        config(['stripe.webhook_secret' => 'whsec_refund_review']);
+
+        $payload = json_encode([
+            'id' => 'evt_refund_review_1',
+            'type' => 'charge.refunded',
+            'data' => ['object' => [
+                'id' => 'ch_test_refund_1',
+                'amount' => 1000,
+                'amount_refunded' => 1000,
+                'currency' => 'usd',
+                'payment_intent' => 'pi_test_refund_1',
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $timestamp = time();
+        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, 'whsec_refund_review');
+
+        $this->call('POST', '/api/payments/stripe/webhook', [], [], [], [
+            'HTTP_STRIPE_SIGNATURE' => 't='.$timestamp.',v1='.$signature,
+            'CONTENT_TYPE' => 'application/json',
+        ], $payload)->assertStatus(500);
+
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'provider' => 'stripe',
+            'provider_event_id' => 'evt_refund_review_1',
+            'status' => 'failed',
+        ]);
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('tenant_id', $tenantId)->value('balance'), '10.0000', 4));
+        $this->assertDatabaseHas('payment_orders', ['id' => $orderId, 'status' => 'paid']);
+        $this->assertDatabaseCount('tenant_service_ledger_entries', 1);
+    }
+
     public function test_stripe_webhook_rejects_a_valid_signature_outside_the_timestamp_tolerance(): void
     {
         config([
