@@ -20,6 +20,10 @@ interface UsageRow {
   id: number; meter_code: string; quantity: string; unit_price: string | null
   amount: string; status: string; source_type: string | null; source_id: string | null; created_at: string
 }
+interface PaymentRow {
+  id: number; order_number: string; amount: string; currency: string; provider: string
+  status: string; created_at: string; paid_at: string | null
+}
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -28,11 +32,14 @@ const tenantId = ref<number | undefined>()
 const overview = ref<BillingOverview | null>(null)
 const ledger = ref<LedgerRow[]>([])
 const usage = ref<UsageRow[]>([])
+const payments = ref<PaymentRow[]>([])
 const loading = ref(false)
 const ledgerPage = ref(1)
 const usagePage = ref(1)
 const ledgerTotal = ref(0)
 const usageTotal = ref(0)
+const paymentsPage = ref(1)
+const paymentsTotal = ref(0)
 const activeTab = ref('ledger')
 const topupDialog = ref(false)
 const topupAmount = ref('20.00')
@@ -77,16 +84,19 @@ async function load(): Promise<void> {
     if (!auth.user && auth.isAuthenticated) await auth.loadUser()
     const params: Record<string, number> = {}
     if (isSuperAdmin.value && tenantId.value) params.tenant_id = tenantId.value
-    const [overviewResponse, ledgerResponse, usageResponse] = await Promise.all([
+    const [overviewResponse, ledgerResponse, usageResponse, paymentsResponse] = await Promise.all([
       api.get('/admin/billing/overview', { params }),
       api.get('/admin/billing/ledger', { params: { ...params, page: ledgerPage.value } }),
       api.get('/admin/billing/usage', { params: { ...params, page: usagePage.value } }),
+      api.get('/admin/billing/payments', { params: { ...params, page: paymentsPage.value } }),
     ])
     overview.value = overviewResponse.data.data as BillingOverview
     ledger.value = ledgerResponse.data.data.data as LedgerRow[]
     ledgerTotal.value = ledgerResponse.data.data.total as number
     usage.value = usageResponse.data.data.data as UsageRow[]
     usageTotal.value = usageResponse.data.data.total as number
+    payments.value = paymentsResponse.data.data.data as PaymentRow[]
+    paymentsTotal.value = paymentsResponse.data.data.total as number
   } catch (error: unknown) {
     const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message
     ElMessage.error(message || 'SaaS 计费数据加载失败')
@@ -97,6 +107,7 @@ async function load(): Promise<void> {
 
 const entryLabels: Record<string, string> = { topup: '充值', refund: '退款', adjustment: '调整', usage: '用量扣费' }
 const usageLabels: Record<string, string> = { charged: '已扣费', insufficient_balance: '余额不足', unpriced: '未配置费率', reversed: '已冲正' }
+const paymentLabels: Record<string, string> = { pending: '待支付', paid: '已支付', failed: '支付失败', cancelled: '已取消', refunded: '已退款' }
 
 onMounted(async () => {
   if (!auth.user && auth.isAuthenticated) await auth.loadUser()
@@ -191,6 +202,26 @@ onMounted(async () => {
           </el-table>
           <div class="table-pagination">
             <el-pagination v-model:current-page="usagePage" :page-size="50" :total="usageTotal" layout="total, prev, pager, next" @current-change="load" />
+          </div>
+        </el-tab-pane>
+        <el-tab-pane label="充值订单" name="payments">
+          <el-table :data="payments" v-loading="loading" row-key="id">
+            <el-table-column prop="order_number" label="订单号" min-width="230" />
+            <el-table-column label="金额" width="140">
+              <template #default="{ row }">{{ row.currency }} {{ row.amount }}</template>
+            </el-table-column>
+            <el-table-column prop="provider" label="支付渠道" width="110" />
+            <el-table-column label="状态" width="110">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'paid' ? 'success' : row.status === 'failed' ? 'danger' : 'warning'">{{ paymentLabels[row.status] || row.status }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="created_at" label="创建时间" min-width="180" />
+            <el-table-column prop="paid_at" label="支付时间" min-width="180" />
+            <template #empty><el-empty description="暂无充值订单" /></template>
+          </el-table>
+          <div class="table-pagination">
+            <el-pagination v-model:current-page="paymentsPage" :page-size="25" :total="paymentsTotal" layout="total, prev, pager, next" @current-change="load" />
           </div>
         </el-tab-pane>
       </el-tabs>
