@@ -43,5 +43,9 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($userId.'|'.$request->ip());
         });
+
+        RateLimiter::for('stripe-webhook', static function (Request $request): Limit {
+            return Limit::perMinute(120)->by($request->ip());
+        });
     }
 }
