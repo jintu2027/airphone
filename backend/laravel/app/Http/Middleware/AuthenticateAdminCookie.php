@@ -12,10 +12,6 @@ final class AuthenticateAdminCookie
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (!str_starts_with($request->path(), 'api/admin')) {
-            return $next($request);
-        }
-
         $allowBearer = app()->environment('testing') || (bool) config('app.admin_allow_bearer_tokens', false);
         if ($request->bearerToken() !== null && !$allowBearer) {
             $request->headers->remove('Authorization');
@@ -24,6 +20,15 @@ final class AuthenticateAdminCookie
 
         if ($request->bearerToken() === null) {
             $encrypted = (string) $request->cookie('airphone_admin_auth', '');
+            if ($encrypted === '') {
+                foreach (explode(';', (string) $request->headers->get('Cookie', '')) as $part) {
+                    [$name, $value] = array_pad(explode('=', trim($part), 2), 2, '');
+                    if ($name === 'airphone_admin_auth') {
+                        $encrypted = trim(rawurldecode($value), '"');
+                        break;
+                    }
+                }
+            }
             if ($encrypted !== '') {
                 try {
                     $token = Crypt::decryptString($encrypted);

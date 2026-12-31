@@ -33,7 +33,7 @@ class AdminAuthenticationTest extends TestCase
         $cookie = $login->getCookie('airphone_admin_auth', false);
         $this->assertNotNull($cookie);
         $this->assertTrue($cookie->isHttpOnly());
-        $this->assertSame('/api', $cookie->getPath());
+        $this->assertSame('/api/admin', $cookie->getPath());
         $plainToken = Crypt::decryptString($cookie->getValue());
         $this->assertMatchesRegularExpression('/^[0-9]+\\|[A-Za-z0-9]+$/', $plainToken);
 
