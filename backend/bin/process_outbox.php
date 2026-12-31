@@ -12,6 +12,7 @@ if (PHP_SAPI !== 'cli') {
     exit(2);
 }
 
+$db=null;
 try {
     $db=Database::connect();
     $db->exec("UPDATE telegram_outbox SET status='unknown',last_error='Worker lease expired; delivery outcome is unknown',updated_at=UTC_TIMESTAMP() WHERE status='sending' AND updated_at < UTC_TIMESTAMP() - INTERVAL 2 MINUTE");
