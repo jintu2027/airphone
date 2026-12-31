@@ -107,18 +107,27 @@ class LedgerAdjustmentTest extends TestCase
         ]);
         $adminId = $this->createAdmin('audit-chain@example.test');
         $service = app(LedgerAdjustmentService::class);
-        $service->createRequest(
+        $created = $service->createRequest(
             $tenantId, 'service', $walletId, '1.0000', null, null,
             'Verified balance correction', 'case://audit/3003', 'adjust-audit-3003', $adminId,
         );
 
         $this->assertTrue($service->verifyAuditChain()['valid']);
+        // MySQL auto-increment values are not rolled back by RefreshDatabase transactions.
+        // Locate this test's event by its subject instead of assuming its ID starts at 1.
+        $eventId = DB::table('admin_audit_events')
+            ->where('subject_type', 'ledger_adjustment_request')
+            ->where('subject_id', (string) $created['request_id'])
+            ->value('id');
+        $this->assertNotNull($eventId);
+
         // Simulate privileged database-level tampering; the hash chain must detect it.
-        DB::table('admin_audit_events')->where('id', 1)->update(['details' => json_encode(['tampered' => true])]);
+        $updated = DB::table('admin_audit_events')->where('id', $eventId)->update(['details' => json_encode(['tampered' => true])]);
+        $this->assertSame(1, $updated);
         $result = $service->verifyAuditChain();
         $this->assertFalse($result['valid']);
         $this->assertSame('event_hash_mismatch', $result['reason']);
-        $this->assertSame(1, $result['broken_event_id']);
+        $this->assertSame((int) $eventId, $result['broken_event_id']);
     }
 
     private function createAdmin(string $email): int
