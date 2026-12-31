@@ -131,4 +131,76 @@ class TelegramGroupManagementTest extends TestCase
             ->assertJsonPath('data.data.0.tenant_id', $tenantIds[1]);
     }
 
+
+    public function test_tenant_admin_cannot_change_another_tenants_group_status(): void
+    {
+        $tenantA = DB::table('tenants')->insertGetId([
+            'name' => 'Group Tenant A', 'status' => 'active', 'created_at' => now(),
+        ]);
+        $tenantB = DB::table('tenants')->insertGetId([
+            'name' => 'Group Tenant B', 'status' => 'active', 'created_at' => now(),
+        ]);
+        $adminId = DB::table('admin_users')->insertGetId([
+            'tenant_id' => $tenantA,
+            'name' => 'Tenant A Admin',
+            'email' => 'tenant-a-group-admin@example.test',
+            'password' => Hash::make('a-long-test-password'),
+            'is_super_admin' => false,
+            'is_active' => true,
+            'mfa_enabled' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $roleId = (int) DB::table('admin_roles')
+            ->whereNull('tenant_id')
+            ->where('code', 'tenant-admin')
+            ->value('id');
+        DB::table('admin_user_roles')->insert([
+            'admin_user_id' => $adminId,
+            'role_id' => $roleId,
+            'tenant_id' => $tenantA,
+        ]);
+        Sanctum::actingAs(AdminUser::query()->findOrFail($adminId));
+
+        $groupIds = [];
+        foreach ([$tenantA, $tenantB] as $index => $tenantId) {
+            $botId = DB::table('telegram_bots')->insertGetId([
+                'tenant_id' => $tenantId,
+                'bot_username' => 'tenant_group_bot_'.$index,
+                'bot_token_encrypted' => 'encrypted-placeholder',
+                'webhook_path_secret' => str_repeat((string) ($index + 5), 48),
+                'webhook_secret_hash' => hash('sha256', str_repeat((string) ($index + 7), 48)),
+                'status' => 'active',
+                'created_at' => now(),
+            ]);
+            $groupIds[] = DB::table('telegram_groups')->insertGetId([
+                'tenant_id' => $tenantId,
+                'bot_id' => $botId,
+                'chat_id' => '-100111222333'.$index,
+                'title' => 'Tenant Group '.$index,
+                'status' => 'active',
+                'bound_by_telegram_user_id' => '123456789',
+                'bound_at' => now(),
+            ]);
+        }
+
+        $this->withHeader('X-Tenant-ID', (string) $tenantA)
+            ->patchJson('/api/admin/groups/'.$groupIds[1].'/status', ['status' => 'disabled'])
+            ->assertNotFound();
+        $this->assertDatabaseHas('telegram_groups', [
+            'id' => $groupIds[1],
+            'tenant_id' => $tenantB,
+            'status' => 'active',
+        ]);
+
+        $this->withHeader('X-Tenant-ID', (string) $tenantA)
+            ->patchJson('/api/admin/groups/'.$groupIds[0].'/status', ['status' => 'disabled'])
+            ->assertOk();
+        $this->assertDatabaseHas('telegram_groups', [
+            'id' => $groupIds[0],
+            'tenant_id' => $tenantA,
+            'status' => 'disabled',
+        ]);
+    }
+
 }
