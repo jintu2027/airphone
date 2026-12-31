@@ -97,6 +97,29 @@ class AutoRedPacketTest extends TestCase
         $this->assertDatabaseCount('red_packets', 0);
     }
 
+    public function test_only_the_original_telegram_user_can_resume_a_paused_schedule(): void
+    {
+        [$tenantId, $chatId, $userId] = $this->createBoundGroup('5.0000');
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new AutoRedPacketService($pdo, new RedPacketService($pdo));
+
+        $service->authorize($tenantId, $chatId, $userId, '1.0000', '2.0000', '4.0000', 'UTC');
+        $scheduleId = $service->schedule($tenantId, $chatId, $userId, '1.0000', 1, 5, 1);
+        DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update(['status' => 'paused']);
+
+        try {
+            $service->resume($tenantId, $scheduleId, '999999');
+            $this->fail('A different Telegram user must not resume this schedule.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('只有计划发起人', $exception->getMessage());
+        }
+
+        $service->resume($tenantId, $scheduleId, $userId);
+        $this->assertDatabaseHas('auto_red_packet_schedules', ['id' => $scheduleId, 'status' => 'active']);
+    }
+
     public function test_telegram_commands_require_explicit_user_consent_and_allow_revocation(): void
     {
         [$tenantId, $chatId, $userId] = $this->createBoundGroup('10.0000');
