@@ -26,26 +26,54 @@ final class TelegramBot {
         if ($q->rowCount() === 0) return;
 
         if (isset($update['message'])) {
-            $m=$update['message']; $chatId=(string)($m['chat']['id'] ?? '');
-            $userId=(string)($m['from']['id'] ?? ''); $text=trim((string)($m['text'] ?? ''));
+            $m=$update['message'];
+            $chatId=(string)($m['chat']['id'] ?? '');
+            $userId=(string)($m['from']['id'] ?? '');
+            $text=trim((string)($m['text'] ?? ''));
             if ($chatId==='' || $userId==='' || $text==='') return;
-            if (preg_match('/^\/start(?:@\w+)?$/i',$text)) {
-                $this->send($chatId,"欢迎使用群红包机器人。\n/balance 查看U余额\n/redpacket 金额 份数 发起红包");
+
+            if (preg_match('/^\/bind(?:@\w+)?$/i',$text)) {
+                $type=(string)($m['chat']['type'] ?? '');
+                if (!in_array($type,['group','supergroup'],true)) {
+                    $this->send($chatId,'请在目标群组内执行 /bind。');
+                } else {
+                    $member=$this->telegram('getChatMember',['chat_id'=>$chatId,'user_id'=>$userId]);
+                    if (!in_array(($member['status'] ?? ''),['creator','administrator'],true)) {
+                        $this->send($chatId,'只有群主或群管理员可以绑定群组。');
+                    } else {
+                        $q=$this->db->prepare("INSERT INTO telegram_groups (tenant_id,bot_id,chat_id,title,status,bound_by_telegram_user_id,bound_at) VALUES (?,?,?,?,'active',?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE bot_id=VALUES(bot_id),title=VALUES(title),status='active',bound_by_telegram_user_id=VALUES(bound_by_telegram_user_id),bound_at=UTC_TIMESTAMP()");
+                        $q->execute([(int)$this->bot['tenant_id'],(int)$this->bot['id'],$chatId,(string)($m['chat']['title'] ?? ''),$userId]);
+                        $this->send($chatId,'群组绑定成功，可以开始使用红包功能。');
+                    }
+                }
+            } elseif (preg_match('/^\/start(?:@\w+)?$/i',$text)) {
+                $this->send($chatId,"欢迎使用群红包机器人。\n/bind 绑定群组（群管理员执行）\n/balance 查看U余额\n/redpacket 金额 份数 发起红包");
             } elseif (preg_match('/^\/balance(?:@\w+)?$/i',$text)) {
+                if (!$this->groupBound($chatId)) {
+                    $this->send($chatId,'请先由群管理员在群内执行 /bind。');
+                    return;
+                }
                 $q=$this->db->prepare('SELECT available,frozen FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?');
                 $q->execute([(int)$this->bot['tenant_id'],$chatId,$userId]); $w=$q->fetch();
-                $this->send($chatId,'可用U：'.($w['available'] ?? '0.0000').'\n冻结U：'.($w['frozen'] ?? '0.0000'));
+                $this->send($chatId,"可用U：".($w['available'] ?? '0.0000')."\n冻结U：".($w['frozen'] ?? '0.0000'));
             } elseif (preg_match('/^\/redpacket(?:@\w+)?\s+([0-9]+(?:\.[0-9]{1,4})?)\s+([0-9]{1,3})$/i',$text,$matches)) {
+                if (!$this->groupBound($chatId)) {
+                    $this->send($chatId,'请先由群管理员在群内执行 /bind。');
+                    return;
+                }
                 try {
                     $id=(new RedPacketService($this->db))->create((int)$this->bot['tenant_id'],$chatId,$userId,$matches[1],(int)$matches[2]);
                     $keyboard=['inline_keyboard'=>[[['text'=>'🧧 领取红包','callback_data'=>'claim:'.$id]]]];
                     $this->send($chatId,'🧧 红包已发出！金额 '.$matches[1].' U，'.$matches[2].' 份。',['reply_markup'=>$keyboard]);
-                } catch (\Throwable $e) { $this->send($chatId,$e->getMessage()); }
+                } catch (\Throwable $e) {
+                    $this->send($chatId,$e->getMessage());
+                }
             }
         }
 
         if (isset($update['callback_query'])) {
-            $c=$update['callback_query']; $data=(string)($c['data'] ?? '');
+            $c=$update['callback_query'];
+            $data=(string)($c['data'] ?? '');
             $chatId=(string)($c['message']['chat']['id'] ?? '');
             $userId=(string)($c['from']['id'] ?? '');
             if (preg_match('/^claim:([0-9]+)$/',$data,$m) && $chatId!=='' && $userId!=='' && $this->groupBound($chatId)) {
@@ -53,7 +81,9 @@ final class TelegramBot {
                     $amount=(new RedPacketService($this->db))->claim((int)$this->bot['tenant_id'],(int)$m[1],$chatId,$userId);
                     $this->answerCallback((string)$c['id'],'领取成功：'.$amount.' U');
                     $this->send($chatId,'🎉 领取成功，获得 '.$amount.' U');
-                } catch (\Throwable $e) { $this->answerCallback((string)$c['id'],$e->getMessage()); }
+                } catch (\Throwable $e) {
+                    $this->answerCallback((string)$c['id'],$e->getMessage());
+                }
             }
         }
     }
