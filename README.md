@@ -1,49 +1,43 @@
 # Airphone｜Telegram 群红包 SaaS
 
-当前分支：`bootstrap/minimal`
+当前开发分支：`bootstrap/minimal`
 
-## 最小工程初始化
+## 当前可运行范围
 
-本分支提供项目初始化脚本、环境变量模板、MySQL 8.4 / Redis 7.4 本地服务配置。Laravel 与 Vue 项目由脚本实际创建，避免提交不完整或伪造的框架源码。
+此分支已包含一个可部署的 PHP 8.3 + MySQL 8.4 + Redis + Caddy HTTPS pilot slice：
 
-### 环境要求
-- PHP 8.3+
-- Composer 2
-- Node.js 20+
-- npm
-- Docker Compose
+- Telegram Bot Webhook 的路径与 Header Secret 双重校验
+- Bot Token 使用 sodium secretbox 加密存储
+- `/start`、`/balance`、`/redpacket 金额 份数` 命令
+- Inline button 红包领取回调
+- U 余额冻结、领取转账、唯一领取约束及账本记录
+- Docker Compose + Caddy 自动 HTTPS
+- Bot CLI 初始化和操作员 U 额度分配 CLI
 
-### Windows PowerShell
-```powershell
-git clone --depth 1 --branch bootstrap/minimal https://github.com/jintu2027/airphone.git
-cd airphone
-.\scripts\bootstrap.ps1
-docker compose up -d
-```
+**这不是完整的多租户 SaaS 成品。** 当前缺少租户/管理员网页、充值支付、SaaS 用量计费、自动红包、过期退款、审计/MFA、完整并发测试和生产恢复自动化。不要用于托管真实资金。
 
-### macOS / Linux
+## 服务器部署
+
+完整步骤见 [docs/DEPLOY_SERVER.md](docs/DEPLOY_SERVER.md)。
+
+快速开始：
+
 ```bash
 git clone --depth 1 --branch bootstrap/minimal https://github.com/jintu2027/airphone.git
 cd airphone
-bash scripts/bootstrap.sh
-docker compose up -d
+cp .env.example .env
+# 编辑 .env：设置域名、数据库密码、独立 APP_ENCRYPTION_KEY
+docker compose up -d --build
 ```
 
-### 启动开发服务
-```bash
-cd backend && php artisan serve
-```
-另开终端：
-```bash
-cd frontend && npm run dev
-```
+## 本地初始化脚本
 
-## 当前范围
+Windows：`scripts/bootstrap.ps1`；macOS/Linux：`bash scripts/bootstrap.sh`。这些脚本用于后续 Laravel/Vue 开发环境初始化，与当前 PHP API pilot runtime 是两个不同的初始化路径；部署服务器请按 DEPLOY_SERVER.md 操作。
 
-这只是最小初始化层，不代表红包 SaaS 已完成。业务实现进度见 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md)。
+## 账务边界
 
-## 关键边界
 - 群内 U 是内部记账单位，不代表 USDT，不支持提现或现金兑换。
-- 群内 U 账本与 SaaS 服务余额完全隔离。
-- 资金数值使用定点小数与 BCMath；禁止使用浮点数处理金额。
-- 不得提交真实密钥、Bot Token、支付凭据或生产环境配置。
+- 群内 U 账本与 SaaS 服务余额必须完全隔离。
+- 金额使用 DECIMAL(20,4)，业务代码禁止浮点运算。
+- 所有余额变动应通过账本记录和数据库事务。
+- 不得提交真实 Bot Token、支付凭据、私钥或服务器 .env。
