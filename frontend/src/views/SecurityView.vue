@@ -88,6 +88,7 @@ async function disableMfa(): Promise<void> {
   <el-card shadow="never" class="panel-card security-card">
     <h3>双重身份验证（TOTP）</h3>
     <p class="security-copy">启用后，登录必须输入动态验证码。请使用支持 TOTP 的身份验证器应用。</p>
+    <el-alert v-if="!auth.user?.mfa_enabled" title="平台已启用强制 MFA。完成设置前，其他管理功能将保持锁定。" type="warning" :closable="false" show-icon class="mb-16" />
 
     <template v-if="!auth.user?.mfa_enabled">
       <el-form label-position="top" class="security-form">
