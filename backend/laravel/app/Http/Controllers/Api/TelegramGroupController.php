@@ -70,8 +70,15 @@ final class TelegramGroupController extends Controller
             $query->where('tenant_id', (int) $request->attributes->get('tenant_id'));
         }
 
-        $updated = $query->update(['status' => $request->string('status')->toString()]);
-        abort_if($updated === 0, 404, '群组不存在或状态未变化。');
+        $group = $query->first(['id', 'bot_member_status']);
+        abort_unless($group, 404, '群组不存在。');
+
+        $status = $request->string('status')->toString();
+        if ($status === 'active' && in_array($group->bot_member_status, ['left', 'kicked'], true)) {
+            return response()->json(['message' => 'Bot 已离开或被移出此群，请先在 Telegram 中重新添加 Bot。'], 422);
+        }
+
+        DB::table('telegram_groups')->where('id', $groupId)->update(['status' => $status]);
 
         return response()->json(['message' => '群组状态已更新。']);
     }
