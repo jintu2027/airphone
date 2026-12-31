@@ -136,7 +136,7 @@ final class TelegramBot {
     }
 
     private function token(): string {
-        $key=getenv('APP_ENCRYPTION_KEY') ?: '';
+        $key=getenv('APP_ENCRYPTION_KEY') ?: (string)($_ENV['APP_ENCRYPTION_KEY'] ?? $_SERVER['APP_ENCRYPTION_KEY'] ?? '');
         if ($key==='') throw new RuntimeException('APP_ENCRYPTION_KEY is not configured');
         $raw=base64_decode($this->bot['bot_token_encrypted'],true);
         if ($raw===false || strlen($raw)<SODIUM_CRYPTO_SECRETBOX_NONCEBYTES+SODIUM_CRYPTO_SECRETBOX_MACBYTES) throw new RuntimeException('Invalid encrypted bot token');
