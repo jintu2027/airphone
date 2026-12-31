@@ -140,6 +140,69 @@ class StripeTopupTest extends TestCase
         $this->assertDatabaseCount('tenant_service_ledger_entries', 1);
     }
 
+    public function test_distinct_stripe_events_for_the_same_paid_order_credit_the_wallet_only_once(): void
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Stripe Duplicate Event Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        DB::table('tenant_service_wallets')->insert([
+            'tenant_id' => $tenantId,
+            'currency' => 'USD',
+            'balance' => '0.0000',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orderNumber = '01JGF000000000000000000002';
+        $orderId = DB::table('payment_orders')->insertGetId([
+            'tenant_id' => $tenantId,
+            'order_number' => $orderNumber,
+            'amount' => '25.00',
+            'currency' => 'USD',
+            'provider' => 'stripe',
+            'provider_reference' => 'cs_test_2002',
+            'status' => 'pending',
+            'idempotency_key' => 'topup-webhook-2002',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        config(['stripe.webhook_secret' => 'whsec_test_secret']);
+
+        foreach (['evt_test_2002a', 'evt_test_2002b'] as $eventId) {
+            $payload = json_encode([
+                'id' => $eventId,
+                'type' => 'checkout.session.completed',
+                'data' => ['object' => [
+                    'id' => 'cs_test_2002',
+                    'mode' => 'payment',
+                    'payment_status' => 'paid',
+                    'currency' => 'usd',
+                    'amount_total' => 2500,
+                    'client_reference_id' => $orderNumber,
+                    'metadata' => [
+                        'payment_order_id' => (string) $orderId,
+                        'tenant_id' => (string) $tenantId,
+                        'order_number' => $orderNumber,
+                    ],
+                ]],
+            ], JSON_THROW_ON_ERROR);
+            $timestamp = time();
+            $signature = hash_hmac('sha256', $timestamp.'.'.$payload, 'whsec_test_secret');
+
+            $this->call('POST', '/api/payments/stripe/webhook', [], [], [], [
+                'HTTP_STRIPE_SIGNATURE' => 't='.$timestamp.',v1='.$signature,
+                'CONTENT_TYPE' => 'application/json',
+            ], $payload)->assertOk();
+        }
+
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('tenant_id', $tenantId)->value('balance'), '25.0000', 4));
+        $this->assertDatabaseHas('payment_orders', ['id' => $orderId, 'status' => 'paid']);
+        $this->assertDatabaseCount('tenant_service_ledger_entries', 1);
+        $this->assertDatabaseCount('payment_webhook_events', 2);
+    }
+
     public function test_stripe_webhook_rejects_an_invalid_signature(): void
     {
         config(['stripe.webhook_secret' => 'whsec_test_secret']);
