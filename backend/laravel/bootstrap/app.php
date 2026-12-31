@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AuthenticateAdminCookie;
 use App\Http\Middleware\RequireAdminOrigin;
+use App\Http\Middleware\RequireMfaEnrollment;
 use App\Http\Middleware\RequireSuperAdmin;
 use App\Http\Middleware\RequireTenantPermission;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => RequireTenantPermission::class,
             'admin.origin' => RequireAdminOrigin::class,
             'admin.auth' => AuthenticateAdminCookie::class,
+            'admin.mfa' => RequireMfaEnrollment::class,
             'super-admin' => RequireSuperAdmin::class,
         ]);
     })
