@@ -24,6 +24,11 @@ final class StripeWebhookController extends Controller
             return response()->json(['message' => 'Invalid Stripe event payload.'], 400);
         } catch (Throwable $exception) {
             report($exception);
+            try {
+                $stripe->recordFailedWebhook($payload, $exception);
+            } catch (Throwable $recordingException) {
+                report($recordingException);
+            }
 
             return response()->json(['message' => 'Stripe event processing failed.'], 500);
         }
