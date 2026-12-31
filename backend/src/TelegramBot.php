@@ -84,7 +84,7 @@ final class TelegramBot {
                     }
                 }
             } elseif (preg_match('/^\\/start(?:@\\w+)?$/i',$text)) {
-                $this->send($chatId,"欢迎使用群红包机器人。\n/bind 绑定群组（群管理员执行）\n/balance 查看U余额\n/redpacket 金额 份数 发起红包\n/cancelpacket 红包ID 撤销自己发出的红包");
+                $this->send($chatId,"欢迎使用群红包机器人。\n/bind 绑定群组（群管理员执行）\n/balance 查看U余额\n/redpacket 金额 份数 发起红包\n/cancelpacket 红包ID 撤销自己发出的红包\n/autoauthorize 单笔上限 每日预算 总预算 [时区]\n/autostart 金额 份数 间隔分钟 有效小时\n/autostop 撤销自动红包授权\n/autoresume 计划ID 恢复暂停计划");
             } elseif (preg_match('/^\\/balance(?:@\\w+)?$/i',$text)) {
                 if (!$this->groupBound($chatId)) {
                     $this->send($chatId,'请先由群管理员在群内执行 /bind。');
@@ -119,6 +119,59 @@ final class TelegramBot {
                 } catch (\Throwable $e) {
                     $this->send($chatId,$e->getMessage());
                 }
+            } elseif (preg_match('/^\\/autoauthorize(?:@\\w+)?\\s+([0-9]+(?:\\.[0-9]{1,4})?)\\s+([0-9]+(?:\\.[0-9]{1,4})?)\\s+([0-9]+(?:\\.[0-9]{1,4})?)(?:\\s+([A-Za-z_\\/+-]+))?$/i',$text,$matches)) {
+                if (!$this->groupBound($chatId)) {
+                    $this->send($chatId,'请先由群管理员在群内执行 /bind。');
+                    return;
+                }
+                try {
+                    $q=$this->db->prepare('SELECT id FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=? LIMIT 1');
+                    $q->execute([(int)$this->bot['tenant_id'],$chatId,$userId]);
+                    if (!$q->fetch()) throw new RuntimeException('请先在本群获得U钱包，再授权自动红包。');
+                    $timezone=$matches[4] ?? 'UTC';
+                    (new AutoRedPacketService($this->db,$this->redPackets))->authorize(
+                        (int)$this->bot['tenant_id'],$chatId,$userId,$matches[1],$matches[2],$matches[3],$timezone
+                    );
+                    $this->send($chatId,"自动红包授权已启用。单笔上限 {$matches[1]} U，每日预算 {$matches[2]} U，总预算 {$matches[3]} U，时区 {$timezone}。\n使用 /autostart 金额 份数 间隔分钟 有效小时 创建计划；使用 /autostop 随时撤销授权。");
+                } catch (\Throwable $e) {
+                    $this->send($chatId,$e->getMessage());
+                }
+            } elseif (preg_match('/^\\/autostart(?:@\\w+)?\\s+([0-9]+(?:\\.[0-9]{1,4})?)\\s+([0-9]{1,3})\\s+([0-9]{1,4})\\s+([0-9]{1,3})$/i',$text,$matches)) {
+                if (!$this->groupBound($chatId)) {
+                    $this->send($chatId,'请先由群管理员在群内执行 /bind。');
+                    return;
+                }
+                try {
+                    $id=(new AutoRedPacketService($this->db,$this->redPackets))->schedule(
+                        (int)$this->bot['tenant_id'],$chatId,$userId,$matches[1],(int)$matches[2],(int)$matches[3],(int)$matches[4]
+                    );
+                    $this->send($chatId,'自动红包计划已创建，计划编号：'.$id.'。机器人会按预算和有效期自动执行。');
+                } catch (\Throwable $e) {
+                    $this->send($chatId,$e->getMessage());
+                }
+            } elseif (preg_match('/^\\/autostop(?:@\\w+)?$/i',$text)) {
+                if (!$this->groupBound($chatId)) {
+                    $this->send($chatId,'请先由群管理员在群内执行 /bind。');
+                    return;
+                }
+                try {
+                    (new AutoRedPacketService($this->db,$this->redPackets))->revoke((int)$this->bot['tenant_id'],$chatId,$userId);
+                    $this->send($chatId,'自动红包授权已撤销，所有尚未执行的计划均已取消。');
+                } catch (\Throwable $e) {
+                    $this->send($chatId,$e->getMessage());
+                }
+            } elseif (preg_match('/^\\/autoresume(?:@\\w+)?\\s+([0-9]{1,20})$/i',$text,$matches)) {
+                if (!$this->groupBound($chatId)) {
+                    $this->send($chatId,'请先由群管理员在群内执行 /bind。');
+                    return;
+                }
+                try {
+                    (new AutoRedPacketService($this->db,$this->redPackets))->resume((int)$this->bot['tenant_id'],(int)$matches[1]);
+                    $this->send($chatId,'自动红包计划已恢复。');
+                } catch (\Throwable $e) {
+                    $this->send($chatId,$e->getMessage());
+                }
+            }
             }
         }
 
