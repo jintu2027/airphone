@@ -43,7 +43,9 @@ Laravel API 当前仍是内部预览服务；必须先完成最新 CI、数据�
 - 已连接真实 API 的租户列表/创建页面
 - MFA 设置、确认、停用和恢复码展示页面
 - Telegram Bot 管理页面和真实 Bot provisioning API 已接入（Laravel Webhook 开关仍默认关闭）
-- 群组启停、成员活动目录、成员搜索和钱包余额只读展示
+- 群组启停、成员加入/离开/管理员状态、Bot 群内状态、成员搜索和钱包余额只读展示
+- SaaS 余额不足用量补扣费操作
+- 平台超级管理员只读账务对账和运行异常检查页面
 - 管理员管理、角色与权限矩阵页面
 - SaaS 服务余额、用量、账本、充值订单、套餐与费率页面
 
@@ -76,11 +78,11 @@ npm run build
 /autoresume 计划ID
 ```
 
-上例表示单笔上限 2 U、每日预算 4 U、总预算 6 U；计划每 60 分钟发出 2 份、有效期 24 小时。执行时仍需有足够的群内 U 可用余额。撤销授权会取消该用户尚未执行的计划。恢复暂停计划仅限原计划发起人。Laravel scheduler 通过 `laravel-scheduler` 容器每分钟执行到期计划；生产启用前需先完成 MySQL 并发测试和 Telegram 实际验收。
+上例表示单笔上限 2 U、每日预算 4 U、总预算 6 U；计划每 60 分钟发出 2 份、有效期 24 小时。执行时仍需有足够的群内 U 可用余额。撤销授权会取消该用户尚未执行的计划。恢复暂停计划仅限原计划发起人。Laravel scheduler 通过 `laravel-scheduler` 容器每分钟执行到期计划；生产启用前仍需完成多进程并发压力测试和 Telegram 实际验收。
 
 ## 服务器部署
 
-完整步骤见 [docs/DEPLOY_SERVER.md](docs/DEPLOY_SERVER.md)。公网目前仍使用 Pilot API；Laravel API 和 Vue 管理端尚未切换为正式生产入口。
+完整步骤见 [docs/DEPLOY_SERVER.md](docs/DEPLOY_SERVER.md)，账务核对流程见 [docs/RECONCILIATION.md](docs/RECONCILIATION.md)。公网目前仍使用 Pilot API；Laravel API 和 Vue 管理端尚未切换为正式生产入口。
 
 ## 账务与安全边界
 
