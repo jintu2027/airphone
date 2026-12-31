@@ -34,9 +34,9 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  const hasToken = Boolean(sessionStorage.getItem('airphone_admin_token'))
-  if (to.meta.requiresAuth && !hasToken) return '/login'
-  if (to.path === '/login' && hasToken) return '/dashboard'
+  const hasSession = localStorage.getItem('airphone_admin_session') === '1'
+  if (to.meta.requiresAuth && !hasSession) return '/login'
+  if (to.path === '/login' && hasSession) return '/dashboard'
 })
 
 export default router

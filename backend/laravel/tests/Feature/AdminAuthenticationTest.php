@@ -14,7 +14,7 @@ class AdminAuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_super_admin_can_login_and_access_their_profile_with_a_bearer_token(): void
+    public function test_super_admin_login_uses_an_http_only_cookie_and_accesses_the_profile(): void
     {
         AdminUser::query()->create([
             'name' => 'Platform Admin',
@@ -27,13 +27,14 @@ class AdminAuthenticationTest extends TestCase
         $login = $this->postJson('/api/admin/auth/login', [
             'email' => 'ROOT@example.test',
             'password' => 'a-very-long-test-password',
-        ])->assertOk()->assertJsonPath('user.is_super_admin', true);
+        ])->assertOk()->assertJsonPath('user.is_super_admin', true)->assertJsonMissingPath('access_token');
 
-        $token = $login->json('access_token');
-        $this->assertIsString($token);
-        $this->assertNotSame('', $token);
+        $cookie = $login->getCookie('airphone_admin_auth');
+        $this->assertNotNull($cookie);
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->assertSame('/api', $cookie->getPath());
 
-        $this->withHeader('Authorization', 'Bearer '.$token)
+        $this->withCookie('airphone_admin_auth', $cookie->getValue())
             ->getJson('/api/admin/auth/me')
             ->assertOk()
             ->assertJsonPath('user.email', 'root@example.test');
@@ -67,7 +68,8 @@ class AdminAuthenticationTest extends TestCase
             'code' => 'RECOVERY123',
         ])->assertOk();
 
-        $this->assertIsString($verified->json('access_token'));
+        $this->assertNotNull($verified->getCookie('airphone_admin_auth'));
+        $this->assertNull($verified->json('access_token'));
         $this->assertSame([], $user->fresh()->mfa_recovery_codes);
     }
 

@@ -17,18 +17,18 @@ export interface LoginResult {
   challengeToken?: string
 }
 
-const TOKEN_KEY = 'airphone_admin_token'
+const SESSION_KEY = 'airphone_admin_session'
 const TENANT_KEY = 'airphone_admin_tenant'
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref<string | null>(sessionStorage.getItem(TOKEN_KEY))
+  const sessionActive = ref(localStorage.getItem(SESSION_KEY) === '1')
   const user = ref<AdminProfile | null>(null)
-  const isAuthenticated = computed(() => Boolean(token.value))
+  const isAuthenticated = computed(() => sessionActive.value)
 
-  function acceptToken(accessToken: string, profile: AdminProfile): void {
-    token.value = accessToken
+  function acceptProfile(profile: AdminProfile): void {
+    sessionActive.value = true
     user.value = profile
-    sessionStorage.setItem(TOKEN_KEY, accessToken)
+    localStorage.setItem(SESSION_KEY, '1')
     if (profile.tenant_id) sessionStorage.setItem(TENANT_KEY, String(profile.tenant_id))
     else sessionStorage.removeItem(TENANT_KEY)
   }
@@ -38,7 +38,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (data.code === 'MFA_REQUIRED') {
       return { requiresMfa: true, challengeToken: data.challenge_token as string }
     }
-    acceptToken(data.access_token as string, data.user as AdminProfile)
+    acceptProfile(data.user as AdminProfile)
     return { requiresMfa: false }
   }
 
@@ -47,11 +47,11 @@ export const useAuthStore = defineStore('auth', () => {
       challenge_token: challengeToken,
       code,
     })
-    acceptToken(data.access_token as string, data.user as AdminProfile)
+    acceptProfile(data.user as AdminProfile)
   }
 
   async function loadUser(): Promise<void> {
-    if (!token.value) return
+    if (!sessionActive.value) return
     const { data } = await api.get('/admin/auth/me')
     user.value = data.user as AdminProfile
     if (user.value.tenant_id) sessionStorage.setItem(TENANT_KEY, String(user.value.tenant_id))
@@ -67,11 +67,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function clearSession(): void {
-    token.value = null
+    sessionActive.value = false
     user.value = null
-    sessionStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(SESSION_KEY)
     sessionStorage.removeItem(TENANT_KEY)
   }
 
-  return { token, user, isAuthenticated, login, verifyMfa, loadUser, logout, clearSession }
+  return { user, isAuthenticated, login, verifyMfa, loadUser, logout, clearSession }
 })

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\AuthenticateAdminCookie;
+use App\Http\Middleware\RequireAdminOrigin;
 use App\Http\Middleware\RequireSuperAdmin;
 use App\Http\Middleware\RequireTenantPermission;
 use Illuminate\Foundation\Application;
@@ -15,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'permission' => RequireTenantPermission::class,
+            'admin.cookie' => AuthenticateAdminCookie::class,
+            'admin.origin' => RequireAdminOrigin::class,
             'super-admin' => RequireSuperAdmin::class,
         ]);
     })

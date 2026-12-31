@@ -7,6 +7,7 @@ use App\Models\AdminUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -134,11 +135,10 @@ class AdminAuthController extends Controller
         }
 
         return response()->json([
-            'token_type' => 'Bearer',
-            'access_token' => $result['token']->plainTextToken,
+            'token_type' => 'Cookie',
             'expires_at' => $result['token']->accessToken->expires_at,
             'user' => $this->safeUser($result['user']),
-        ]);
+        ])->withCookie($this->authCookie($result['token']->plainTextToken));
     }
 
     public function setupMfa(Request $request): JsonResponse
@@ -238,7 +238,7 @@ class AdminAuthController extends Controller
     {
         $request->user()->currentAccessToken()?->delete();
 
-        return response()->json(['message' => '已安全退出。']);
+        return response()->json(['message' => '已安全退出。'])->withCookie($this->clearAuthCookie());
     }
 
     private function issueToken(AdminUser $user): JsonResponse
@@ -247,11 +247,44 @@ class AdminAuthController extends Controller
         $token = $user->createToken('admin-console', ['admin'], now()->addHours(8));
 
         return response()->json([
-            'token_type' => 'Bearer',
-            'access_token' => $token->plainTextToken,
+            'token_type' => 'Cookie',
             'expires_at' => $token->accessToken->expires_at,
             'user' => $this->safeUser($user),
-        ]);
+        ])->withCookie($this->authCookie($token->plainTextToken));
+    }
+
+    private function authCookie(string $plainToken): \\Symfony\\Component\\HttpFoundation\\Cookie
+    {
+        $secure = app()->environment('production') || (bool) config('session.secure');
+
+        return cookie(
+            'airphone_admin_auth',
+            Crypt::encryptString($plainToken),
+            480,
+            '/api',
+            config('session.domain'),
+            $secure,
+            true,
+            false,
+            'lax',
+        );
+    }
+
+    private function clearAuthCookie(): \\Symfony\\Component\\HttpFoundation\\Cookie
+    {
+        $secure = app()->environment('production') || (bool) config('session.secure');
+
+        return cookie(
+            'airphone_admin_auth',
+            '',
+            -262800,
+            '/api',
+            config('session.domain'),
+            $secure,
+            true,
+            false,
+            'lax',
+        );
     }
 
     private function safeUser(AdminUser $user): array
