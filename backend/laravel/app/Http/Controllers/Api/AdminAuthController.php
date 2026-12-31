@@ -169,6 +169,10 @@ class AdminAuthController extends Controller
             'mfa_recovery_codes' => null,
             'mfa_enabled' => false,
         ])->save();
+        app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+            $user->tenant_id ? (int) $user->tenant_id : null, (int) $user->id,
+            'admin.mfa_setup_started', 'admin_user', (string) $user->id, [],
+        );
 
         $label = rawurlencode('Airphone:'.$user->email);
         $issuer = rawurlencode('Airphone');
@@ -206,6 +210,10 @@ class AdminAuthController extends Controller
             'mfa_enabled' => true,
             'mfa_recovery_codes' => $recoveryHashes,
         ])->save();
+        app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+            $user->tenant_id ? (int) $user->tenant_id : null, (int) $user->id,
+            'admin.mfa_enabled', 'admin_user', (string) $user->id, ['recovery_codes_issued' => count($recoveryCodes)],
+        );
 
         return response()->json([
             'mfa_enabled' => true,
@@ -234,6 +242,10 @@ class AdminAuthController extends Controller
             'mfa_secret' => null,
             'mfa_recovery_codes' => null,
         ])->save();
+        app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+            $user->tenant_id ? (int) $user->tenant_id : null, (int) $user->id,
+            'admin.mfa_disabled', 'admin_user', (string) $user->id, [],
+        );
 
         return response()->json(['mfa_enabled' => false, 'message' => 'MFA 已关闭。']);
     }
