@@ -145,7 +145,8 @@ final class TenantServiceCreditService
                 $unitPrice = (string) $rate->unit_price;
                 $billingUnit = (string) $rate->billing_unit;
                 $raw = bcdiv(bcmul($quantity, $unitPrice, 14), $billingUnit, 10);
-                $amount = bcadd($raw, '0.00005', 4);
+                $rounded = bcadd($raw, '0.00005', 10);
+                $amount = bcadd($rounded, '0', 4);
                 $status = 'insufficient_balance';
                 if ($wallet->status === 'active' && bccomp((string) $wallet->balance, $amount, 4) >= 0) {
                     $status = 'charged';
