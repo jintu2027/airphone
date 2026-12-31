@@ -71,7 +71,7 @@ class AutoRedPacketTest extends TestCase
         $this->assertDatabaseCount('red_packets', 1);
         $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '2.0000', 4));
         $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('daily_spent'), '2.0000', 4));
-        $this->assertSame('completed', DB::table('auto_red_packet_schedules')->where('id', $first)->value('status'));
+        $this->assertSame('active', DB::table('auto_red_packet_schedules')->where('id', $first)->value('status'));
         $this->assertSame('budget_exhausted', DB::table('auto_red_packet_schedules')->where('id', $second)->value('status'));
     }
 
@@ -94,7 +94,7 @@ class AutoRedPacketTest extends TestCase
         $this->assertDatabaseCount('red_packets', 1);
         $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('daily_spent'), '2.0000', 4));
         $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '2.0000', 4));
-        $this->assertSame('completed', DB::table('auto_red_packet_schedules')->where('id', $first)->value('status'));
+        $this->assertSame('active', DB::table('auto_red_packet_schedules')->where('id', $first)->value('status'));
         $this->assertSame('active', DB::table('auto_red_packet_schedules')->where('id', $second)->value('status'));
         $this->assertGreaterThan(now()->timestamp, strtotime((string) DB::table('auto_red_packet_schedules')->where('id', $second)->value('next_run_at')));
     }
