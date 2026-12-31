@@ -81,15 +81,15 @@ class AdminAuthenticationTest extends TestCase
     public function test_mfa_challenge_is_invalidated_after_five_failed_attempts(): void
     {
         $secret = app(Google2FA::class)->generateSecretKey();
-        AdminUser::query()->create([
+        $user = AdminUser::query()->create([
             'name' => 'MFA Lockout Admin',
             'email' => 'mfa-lockout@example.test',
             'password' => Hash::make('a-very-long-test-password'),
             'is_super_admin' => true,
             'is_active' => true,
             'mfa_enabled' => true,
-            'mfa_secret' => $secret,
         ]);
+        $user->forceFill(['mfa_secret' => $secret])->save();
 
         $challenge = $this->postJson('/api/admin/auth/login', [
             'email' => 'mfa-lockout@example.test',
