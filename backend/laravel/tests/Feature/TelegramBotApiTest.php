@@ -94,6 +94,18 @@ class TelegramBotApiTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame('active', $row->status);
         $this->assertNotSame($token, $row->bot_token_encrypted);
+        $this->assertDatabaseHas('admin_audit_events', [
+            'tenant_id' => $tenant->id,
+            'action' => 'bot.provisioning_started',
+            'subject_type' => 'telegram_bot',
+            'subject_id' => (string) $row->id,
+        ]);
+        $this->assertDatabaseHas('admin_audit_events', [
+            'tenant_id' => $tenant->id,
+            'action' => 'bot.activated',
+            'subject_type' => 'telegram_bot',
+            'subject_id' => (string) $row->id,
+        ]);
 
         $packed = base64_decode($row->bot_token_encrypted, true);
         $nonce = substr($packed, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
