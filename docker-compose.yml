@@ -12,11 +12,19 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Set APP_ENCRYPTION_KEY in .env}
     depends_on:
-      laravel-api:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(file_get_contents('http://127.0.0.1/health/live') !== false ? 0 : 1);"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  laravel-api:
     profiles: ["laravel"]
     build:
-      context: ./backend/laravel
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/laravel/Dockerfile
     restart: unless-stopped
     environment:
       APP_NAME: Airphone
@@ -37,14 +45,6 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-
-  mysql:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "php", "-r", "exit(file_get_contents('http://127.0.0.1/health/live') !== false ? 0 : 1);"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
 
   mysql:
     image: mysql:8.4
