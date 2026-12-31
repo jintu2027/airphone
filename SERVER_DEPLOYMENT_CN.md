@@ -65,7 +65,7 @@
 
 生成 Laravel 专用密钥：
 
-    php -r 'echo "base64:".base64_encode(random_bytes(32)).PHP_EOL;'
+    printf 'base64:%s\\n' "$(openssl rand -base64 32 | tr -d '\\n')"
 
 将完整输出填入 LARAVEL_APP_KEY。不要与 APP_ENCRYPTION_KEY 复用。首次测试保持 ADMIN_MFA_REQUIRED=true、ADMIN_ALLOW_BEARER_TOKENS=false、TELEGRAM_WEBHOOKS_ENABLED=false。Stripe 暂时留空；启用 Stripe 测试模式时再同时配置 STRIPE_SECRET_KEY 和 STRIPE_WEBHOOK_SECRET。
 
@@ -134,6 +134,9 @@ Caddy 会自动申请 HTTPS 证书。若失败，检查 DNS、云防火墙以及
     bash deploy/backup-mysql.sh
 
 异地加密备份需安装 age 和 rclone，并配置私有对象存储 remote：
+
+    sudo apt update
+    sudo apt install -y age rclone
 
     AGE_RECIPIENT='age1你的公钥recipient' \
     RCLONE_REMOTE='s3:你的私有bucket/airphone' \
