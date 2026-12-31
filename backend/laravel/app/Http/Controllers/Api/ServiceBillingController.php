@@ -77,6 +77,18 @@ final class ServiceBillingController extends Controller
         return response()->json(['data' => $events]);
     }
 
+    public function payments(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId($request);
+        $orders = DB::table('payment_orders')
+            ->where('tenant_id', $tenantId)
+            ->select(['id', 'order_number', 'amount', 'currency', 'provider', 'status', 'created_at', 'paid_at'])
+            ->orderByDesc('id')
+            ->paginate(25);
+
+        return response()->json(['data' => $orders]);
+    }
+
     private function tenantId(Request $request): int
     {
         if ($request->user()->is_super_admin) {
