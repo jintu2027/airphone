@@ -221,6 +221,63 @@ final class LedgerReconciliationService
                 }
             }, 'p.id', 'id');
 
+
+        $paidTopupAmountIssues = [];
+        $paidTopupAmountDiscrepancyCount = 0;
+        DB::table('payment_orders as p')
+            ->join('tenant_service_ledger_entries as l', function ($join): void {
+                $join->on('l.tenant_id', '=', 'p.tenant_id')
+                    ->where('l.reference_type', '=', 'payment_order')
+                    ->where('l.entry_type', '=', 'topup')
+                    ->whereRaw('l.reference_id = CAST(p.id AS CHAR)');
+            })
+            ->where('p.status', 'paid')
+            ->where(function ($query): void {
+                $query->whereRaw('ABS(l.amount_delta - p.amount) > 0.00005')
+                    ->orWhereRaw('ABS(l.amount_delta - l.amount_delta) > 0.00005');
+            })
+            ->select(['p.id as id', 'p.tenant_id', 'p.amount as order_amount', 'l.amount_delta as ledger_amount'])
+            ->orderBy('p.id')
+            ->chunkById($limit, function ($orders) use (&$paidTopupAmountIssues, &$paidTopupAmountDiscrepancyCount): void {
+                foreach ($orders as $order) {
+                    $paidTopupAmountDiscrepancyCount++;
+                    if (count($paidTopupAmountIssues) < 50) {
+                        $paidTopupAmountIssues[] = [
+                            'payment_order_id' => (int) $order->id,
+                            'tenant_id' => (int) $order->tenant_id,
+                            'order_amount' => (string) $order->order_amount,
+                            'ledger_amount' => (string) $order->ledger_amount,
+                        ];
+                    }
+                }
+            }, 'p.id', 'id');
+
+        $orphanedTopupLedger = [];
+        $orphanedTopupLedgerCount = 0;
+        DB::table('tenant_service_ledger_entries as l')
+            ->leftJoin('payment_orders as p', function ($join): void {
+                $join->on('p.tenant_id', '=', 'l.tenant_id')
+                    ->whereRaw('l.reference_id = CAST(p.id AS CHAR)');
+            })
+            ->where('l.entry_type', 'topup')
+            ->where('l.reference_type', 'payment_order')
+            ->whereNull('p.id')
+            ->select(['l.id', 'l.tenant_id', 'l.reference_id', 'l.amount_delta'])
+            ->orderBy('l.id')
+            ->chunkById($limit, function ($entries) use (&$orphanedTopupLedger, &$orphanedTopupLedgerCount): void {
+                foreach ($entries as $entry) {
+                    $orphanedTopupLedgerCount++;
+                    if (count($orphanedTopupLedger) < 50) {
+                        $orphanedTopupLedger[] = [
+                            'ledger_entry_id' => (int) $entry->id,
+                            'tenant_id' => (int) $entry->tenant_id,
+                            'payment_order_id' => (string) $entry->reference_id,
+                            'amount' => (string) $entry->amount_delta,
+                        ];
+                    }
+                }
+            }, 'l.id', 'id');
+
         $checks = [
             'group_wallets' => [
                 'scanned' => $groupWalletsScanned,
@@ -256,6 +313,14 @@ final class LedgerReconciliationService
             'paid_orders_missing_ledger' => [
                 'discrepancies' => $paidOrdersMissingLedgerCount,
                 'samples' => array_slice($paidOrdersMissingLedger, 0, 50),
+            ],
+            'paid_topup_amount_mismatch' => [
+                'discrepancies' => $paidTopupAmountDiscrepancyCount,
+                'samples' => array_slice($paidTopupAmountIssues, 0, 50),
+            ],
+            'orphaned_topup_ledger_entries' => [
+                'discrepancies' => $orphanedTopupLedgerCount,
+                'samples' => array_slice($orphanedTopupLedger, 0, 50),
             ],
         ];
 
