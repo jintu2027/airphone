@@ -31,7 +31,7 @@ docker compose ps
 docker compose logs -f --tail=100 api caddy mysql
 ```
 
-On first boot MySQL initializes from `backend/database/schema.sql`. The SQL init script runs only when the MySQL data volume is empty. For an existing Pilot installation, take and verify a backup, then apply all outstanding Laravel migrations (currently `000001`–`000006`) with `php artisan migrate --force` after starting the Laravel preview service. The migrations detect and reuse existing Pilot tables where applicable. Do not rerun migrations manually and never run `docker compose down -v` on a server with data.
+On first boot MySQL initializes from `backend/database/schema.sql`. The SQL init script runs only when the MySQL data volume is empty. For an existing Pilot installation, take and verify a backup, then apply all outstanding Laravel migrations (currently `000001`–`000007`) with `php artisan migrate --force` after starting the Laravel preview service. The migrations detect and reuse existing Pilot tables where applicable. Do not rerun migrations manually and never run `docker compose down -v` on a server with data.
 
 Caddy obtains and renews HTTPS certificates automatically. DNS must resolve to the server and ports 80/443 must be reachable.
 
@@ -81,7 +81,7 @@ Take and verify a MySQL backup first. Confirm the Pilot `tenants` table exists, 
 docker compose --profile laravel exec laravel-api php artisan migrate --force
 ```
 
-The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens, MFA challenges, Telegram groups, wallets, red packets, claims, ledger entries, Telegram update state, Outbox and the observed Telegram group member directory. Bot updates populate that directory when users send group messages or interact with inline buttons; it is not a complete Telegram member roster and does not detect silent joins/leaves. Existing Pilot tables are detected and reused; the migration reuses the existing `tenants` and `telegram_bots` tables without recreating them. It does not migrate existing records or alter legacy columns. Do not run `migrate:fresh` against the shared Pilot database.
+The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens, MFA challenges, Telegram groups, wallets, red packets, claims, ledger entries, Telegram update state, Outbox, observed Telegram group member directory, SaaS service wallets/ledger, plans/rates, subscriptions, usage events and payment order records. Bot updates populate that directory when users send group messages or interact with inline buttons; it is not a complete Telegram member roster and does not detect silent joins/leaves. Existing Pilot tables are detected and reused; the migration reuses the existing `tenants` and `telegram_bots` tables without recreating them. It does not migrate existing records or alter legacy columns. Do not run `migrate:fresh` against the shared Pilot database.
 
 ### Create the first platform administrator
 
@@ -95,7 +95,7 @@ The command prompts for a password and confirmation; use at least 14 characters.
 
 Admin login uses an 8-hour Sanctum bearer token. MFA setup is available through the authenticated `/api/admin/auth/mfa/setup` and `/confirm` endpoints and the Vue account-security page. MFA secrets are encrypted with Laravel `APP_KEY`; recovery codes are displayed once and stored as hashes inside encrypted model data. Back up `LARAVEL_APP_KEY` securely. Losing it makes encrypted MFA secrets unreadable.
 
-The Vue admin app can be built locally:
+The SaaS billing console exposes service balance, usage and ledger read views. Platform super administrators can create plans, configure per-meter rates and assign plans to tenants. Telegram Update events are metered after successful webhook processing; the billing call is best-effort and cannot block packet processing. Unpriced events are recorded without a debit; insufficient-balance events can be retried after a verified credit. No payment provider is configured yet, so payment orders do not settle and no public top-up flow is enabled. Do not manually edit service balances in SQL; use the ledger-backed service after payment verification is implemented.\n\nThe Vue admin app can be built locally:
 
 ```bash
 cd frontend
@@ -140,6 +140,6 @@ The script creates a local compressed dump only. Encrypt it and copy it to indep
 
 ## Current limitations
 
-This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production cookie/session auth, mandatory MFA enforcement, administrator/role management UI, full Telegram member status synchronization/moderation, SaaS subscription/payment and service-credit billing, automatic packets and budget scheduler, admin audit/dual control, MySQL concurrency testing, backup restore/PITR and a tested deployment/rollback plan.
+This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production cookie/session auth, mandatory MFA enforcement, administrator/role management UI, full Telegram member status synchronization/moderation, payment provider integration, top-up settlement and payment webhook verification, automatic packets and budget scheduler, admin audit/dual control, MySQL concurrency testing, backup restore/PITR and a tested deployment/rollback plan.
 
 U is an internal group ledger unit only. It is not USDT, redeemable or withdrawable. Do not use this system to custody or transfer real funds.
