@@ -19,9 +19,9 @@ Route::prefix('admin/auth')->group(function (): void {
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/me', [AdminAuthController::class, 'me']);
         Route::post('/logout', [AdminAuthController::class, 'logout']);
-        Route::post('/mfa/setup', [AdminAuthController::class, 'setupMfa']);
-        Route::post('/mfa/confirm', [AdminAuthController::class, 'confirmMfa']);
-        Route::post('/mfa/disable', [AdminAuthController::class, 'disableMfa']);
+        Route::post('/mfa/setup', [AdminAuthController::class, 'setupMfa'])->middleware('throttle:admin-mfa-setup');
+        Route::post('/mfa/confirm', [AdminAuthController::class, 'confirmMfa'])->middleware('throttle:admin-mfa-setup');
+        Route::post('/mfa/disable', [AdminAuthController::class, 'disableMfa'])->middleware('throttle:admin-mfa-setup');
     });
 });
 
