@@ -1,0 +1,44 @@
+{
+    servers {
+        max_header_size 16KB
+    }
+}
+
+{$DOMAIN} {
+    encode zstd gzip
+
+    # Bound inbound payloads before they reach application workers.
+    # Telegram updates and Stripe events are JSON; 2 MiB leaves headroom
+    # while limiting oversized-body resource exhaustion.
+    request_body {
+        max_size 2MB
+    }
+
+    handle /api/telegram/webhook/* {
+        reverse_proxy laravel-api:80
+    }
+    handle /api/payments/stripe/webhook {
+        reverse_proxy laravel-api:80
+    }
+    handle /api/admin/* {
+        reverse_proxy laravel-api:80
+    }
+    handle /api/health {
+        reverse_proxy laravel-api:80
+    }
+    handle /api/* {
+        reverse_proxy api:80
+    }
+    handle {
+        reverse_proxy frontend:80
+    }
+    header {
+        -Server
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        X-Frame-Options "DENY"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    }
+}

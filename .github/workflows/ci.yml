@@ -1,0 +1,184 @@
+name: CI
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  push:
+    branches: ["main", "bootstrap/minimal"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, sodium
+      - name: PHP syntax check
+        run: find backend -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Red packet unit tests
+        run: php backend/tests/RedPacketServiceTest.php
+      - name: Deployment script syntax check
+        run: bash -n deploy/*.sh deploy/tests/*.sh
+      - name: Backup archive atomicity test
+        run: bash deploy/tests/backup-mysql-test.sh
+      - name: Restore guard and pre-restore backup test
+        run: bash deploy/tests/restore-mysql-test.sh
+      - name: Deployment preflight validation test
+        run: bash deploy/tests/preflight-test.sh
+      - name: Encrypted off-site backup upload test
+        run: bash deploy/tests/backup-offsite-test.sh
+      - name: Off-site restore decryption and guard test
+        run: bash deploy/tests/restore-offsite-test.sh
+
+  container-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build -t airphone-api:ci ./backend
+      - name: Build Vue admin frontend image
+        run: docker build -t airphone-admin:ci -f frontend/Dockerfile ./frontend
+
+  laravel-12:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/laravel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, pdo_mysql, pdo_sqlite, sodium, mbstring, dom, xml
+          coverage: none
+      - name: Prepare Laravel writable runtime directories
+        run: mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
+      - name: Resolve and install Laravel dependencies
+        run: composer update --no-interaction --prefer-dist --no-progress
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+      - name: Run Laravel feature tests
+        run: vendor/bin/phpunit
+      - name: Build Laravel production image
+        run: docker build -f Dockerfile -t airphone-laravel:ci ../..
+
+  mysql-integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_DATABASE: airphone_test
+          MYSQL_USER: airphone
+          MYSQL_PASSWORD: ci-db-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-password --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    defaults:
+      run:
+        working-directory: backend/laravel
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_ENCRYPTION_KEY: ci-bot-token-key
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: airphone_test
+      DB_USERNAME: airphone
+      DB_PASSWORD: ci-db-password
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, pdo_mysql, sodium, mbstring, dom, xml, pcntl
+          coverage: none
+      - name: Prepare Laravel writable runtime directories
+        run: mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
+      - name: Resolve and install Laravel dependencies
+        run: composer update --no-interaction --prefer-dist --no-progress
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+      - name: Verify Laravel scheduler registration
+        run: php artisan schedule:list
+      - name: Run Laravel feature tests against MySQL 8.4
+        run: vendor/bin/phpunit
+      - name: Run MySQL multi-process concurrency acceptance
+        run: php tests/Concurrency/mysql_concurrency.php
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type-check and build admin console
+        run: npm run build
+
+  compose-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        env:
+          DB_PASSWORD: ci-db-password
+          DB_ROOT_PASSWORD: ci-root-password
+          APP_ENCRYPTION_KEY: ci-encryption-key
+          LARAVEL_APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DOMAIN: example.test
+        run: docker compose --profile laravel config --quiet
+      - name: Validate Caddy production configuration
+        run: docker run --rm -v "${{ github.workspace }}/infra/Caddyfile:/etc/caddy/Caddyfile:ro" -e DOMAIN=example.test caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
+  release-package:
+    needs: [php-lint, container-build, laravel-12, mysql-integration, frontend-build, compose-config]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Create clean deployment source archive
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git archive --format=zip --prefix=airphone/ "${GITHUB_SHA}" > dist/airphone-deployment.zip
+          printf '%s\n' "${GITHUB_SHA}" > dist/BUILD_COMMIT.txt
+          cp SERVER_DEPLOYMENT_CN.md dist/SERVER_DEPLOYMENT_CN.md
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("dist/airphone-deployment.zip", "a", compression=zipfile.ZIP_DEFLATED) as archive:
+              archive.write("dist/BUILD_COMMIT.txt", "airphone/BUILD_COMMIT.txt")
+              archive.write("SERVER_DEPLOYMENT_CN.md", "airphone/SERVER_DEPLOYMENT_CN.md")
+          PY
+          (cd dist && sha256sum airphone-deployment.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airphone-deployment-bundle
+          path: |
+            dist/airphone-deployment.zip
+            dist/BUILD_COMMIT.txt
+            dist/SERVER_DEPLOYMENT_CN.md
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
