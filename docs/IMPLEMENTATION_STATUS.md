@@ -33,7 +33,7 @@ Last updated: 2026-12-31
 
 ## Still required before complete SaaS / production
 
-- [x] Latest all-jobs CI run green, including Laravel production image and frontend build
+- [ ] Latest all-jobs CI run green after the latest plan/rate management API and UI changes
 - [ ] Production-grade HttpOnly cookie/session auth or equivalent XSS-resistant token handling
 - [ ] Enforce MFA enrollment policy for all privileged accounts before production
 - [x] Admin user/role management UI, custom roles, role assignment and permission matrix
@@ -63,4 +63,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Full CI run [52925304079](https://github.com/jintu2027/airphone/actions/runs/52925304079) passed all five jobs for the group member directory, service wallet/ledger and usage charging foundation. Subsequent plan/rate management API and UI changes are committed after that run; their verification is pending in the latest CI run. No live payment settlement, production deployment, MySQL row-lock concurrency test, backup restore test or production cutover is claimed.
+Full CI run [52925304079](https://github.com/jintu2027/airphone/actions/runs/52925304079) passed all five jobs for the group member directory, service wallet/ledger and usage charging foundation. Subsequent platform plan/rate management API, tenant subscription assignment and Vue configuration page changes are committed after that run; the latest CI verification is pending. No live payment settlement, production deployment, MySQL row-lock concurrency test, backup restore test or production cutover is claimed.
