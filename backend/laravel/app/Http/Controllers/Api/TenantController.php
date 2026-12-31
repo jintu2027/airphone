@@ -45,10 +45,10 @@ class TenantController extends Controller
         abort_unless($request->user()->is_super_admin, 403, '只有平台超级管理员可以修改租户配额。');
 
         $validator = Validator::make($request->all(), [
-            'max_bots' => ['required', 'nullable', 'integer', 'min:1', 'max:1000000'],
-            'max_groups' => ['required', 'nullable', 'integer', 'min:1', 'max:1000000'],
-            'max_admins' => ['required', 'nullable', 'integer', 'min:1', 'max:1000000'],
-            'max_auto_schedules' => ['required', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'max_bots' => ['present', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'max_groups' => ['present', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'max_admins' => ['present', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'max_auto_schedules' => ['present', 'nullable', 'integer', 'min:1', 'max:1000000'],
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
         ]);
         if ($validator->fails()) {
