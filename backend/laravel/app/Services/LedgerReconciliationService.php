@@ -233,8 +233,7 @@ final class LedgerReconciliationService
             })
             ->where('p.status', 'paid')
             ->where(function ($query): void {
-                $query->whereRaw('ABS(l.amount_delta - p.amount) > 0.00005')
-                    ->orWhereRaw('ABS(l.amount_delta - l.amount_delta) > 0.00005');
+                $query->whereRaw('ABS(l.amount_delta - p.amount) > 0.00005');
             })
             ->select(['p.id as id', 'p.tenant_id', 'p.amount as order_amount', 'l.amount_delta as ledger_amount'])
             ->orderBy('p.id')
