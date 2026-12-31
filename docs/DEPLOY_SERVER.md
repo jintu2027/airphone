@@ -65,6 +65,20 @@ Add the bot to your target group and grant it permission to read commands and se
 
 ## 7. Backups and operations
 
+Run a local compressed MySQL backup:
+
+\`\`\`bash
+bash deploy/backup-mysql.sh
+\`\`\`
+
+Schedule it with cron, for example at 02:15 UTC daily:
+
+\`\`\`cron
+15 2 * * * cd /opt/airphone && /bin/bash deploy/backup-mysql.sh >> /var/log/airphone-backup.log 2>&1
+\`\`\`
+
+The script creates a local compressed dump only. Encrypt it and copy it to independent off-server storage; this repository does not yet automate offsite retention or point-in-time recovery.
+
 - Back up MySQL daily and copy encrypted backups off-server; test restoration before production.
 - Protect .env and APP_ENCRYPTION_KEY separately. Losing APP_ENCRYPTION_KEY makes stored bot tokens undecryptable.
 - Monitor Caddy, API and MySQL logs. Configure host-level security updates and firewall.
