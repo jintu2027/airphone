@@ -33,7 +33,8 @@ final class AuthenticateAdminCookie
                 try {
                     $token = Crypt::decryptString($encrypted);
                 } catch (DecryptException) {
-                    $token = '';
+                    // EncryptCookies may already have decrypted the cookie before this API middleware.
+                    $token = preg_match('/^[0-9]+\\|[A-Za-z0-9]+$/', $encrypted) ? $encrypted : '';
                 }
 
                 if ($token !== '') {
