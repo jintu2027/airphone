@@ -29,7 +29,7 @@ docker compose ps
 docker compose logs -f --tail=100 api caddy mysql
 ```
 
-On first boot MySQL creates the schema from backend/database/schema.sql. The SQL init script runs only when the MySQL data volume is empty. For an existing deployment upgrading to group binding, apply `backend/database/migrations/002_telegram_groups.sql` once with a database administrator before deploying the updated API. Back up data before changing schema or recreating volumes. Never run `docker compose down -v` on a server with real data.
+On first boot MySQL creates the schema from backend/database/schema.sql. The SQL init script runs only when the MySQL data volume is empty. For an existing deployment, apply migrations in order. If upgrading from the earlier pilot, apply `002_telegram_groups.sql` if group binding is not present, then apply `003_webhook_idempotency.sql` once with a database administrator before deploying this version. The 003 migration adds Telegram update processing states and a unique idempotency key for packet creation. Take and verify a database backup first; do not rerun ALTER migrations. Back up data before changing schema or recreating volumes. Never run `docker compose down -v` on a server with real data.
 
 Caddy automatically obtains and renews HTTPS certificates. The DNS record must already resolve to the server and ports 80/443 must be reachable.
 
