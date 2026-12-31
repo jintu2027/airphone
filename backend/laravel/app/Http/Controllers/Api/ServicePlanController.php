@@ -37,15 +37,23 @@ final class ServicePlanController extends Controller
             return response()->json(['message' => '套餐信息不正确。', 'errors' => $validator->errors()], 422);
         }
 
-        $id = DB::table('service_plans')->insertGetId([
-            'code' => $request->string('code')->toString(),
-            'name' => trim((string) $request->input('name')),
-            'description' => $request->input('description'),
-            'currency' => $request->string('currency')->toString(),
-            'status' => 'active',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $id = DB::transaction(function () use ($request): int {
+            $id = DB::table('service_plans')->insertGetId([
+                'code' => $request->string('code')->toString(),
+                'name' => trim((string) $request->input('name')),
+                'description' => $request->input('description'),
+                'currency' => $request->string('currency')->toString(),
+                'status' => 'active',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                null, (int) $request->user()->id, 'service_plan.created', 'service_plan', (string) $id,
+                ['code' => $request->string('code')->toString(), 'name' => trim((string) $request->input('name')), 'currency' => $request->string('currency')->toString()],
+            );
+
+            return $id;
+        }, 3);
 
         return response()->json(['data' => DB::table('service_plans')->where('id', $id)->first()], 201);
     }
@@ -74,16 +82,24 @@ final class ServicePlanController extends Controller
             'is_active' => $request->boolean('is_active', true),
             'updated_at' => now(),
         ];
-        $existingRate = DB::table('service_plan_rates')->where('plan_id', $planId)->where('meter_code', $meterCode)->exists();
-        if ($existingRate) {
-            DB::table('service_plan_rates')->where('plan_id', $planId)->where('meter_code', $meterCode)->update($rateValues);
-        } else {
-            DB::table('service_plan_rates')->insert($rateValues + [
-                'plan_id' => $planId,
-                'meter_code' => $meterCode,
-                'created_at' => now(),
-            ]);
-        }
+        DB::transaction(function () use ($request, $planId, $meterCode, $rateValues): void {
+            $before = DB::table('service_plan_rates')->where('plan_id', $planId)->where('meter_code', $meterCode)->first();
+            if ($before) {
+                DB::table('service_plan_rates')->where('plan_id', $planId)->where('meter_code', $meterCode)->update($rateValues);
+            } else {
+                DB::table('service_plan_rates')->insert($rateValues + [
+                    'plan_id' => $planId,
+                    'meter_code' => $meterCode,
+                    'created_at' => now(),
+                ]);
+            }
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                null, (int) $request->user()->id, $before ? 'service_plan.rate_updated' : 'service_plan.rate_created',
+                'service_plan_rate', $planId.':'.$meterCode,
+                ['before' => $before ? ['unit_price' => $before->unit_price, 'billing_unit' => $before->billing_unit, 'is_active' => $before->is_active] : null,
+                 'after' => ['unit_price' => $rateValues['unit_price'], 'billing_unit' => $rateValues['billing_unit'], 'is_active' => $rateValues['is_active']]],
+            );
+        }, 3);
 
         return response()->json([
             'message' => '套餐费率已保存。',
@@ -108,22 +124,28 @@ final class ServicePlanController extends Controller
         abort_unless($wallet, 404, '租户服务余额账户不存在。');
         abort_unless($wallet->currency === $plan->currency, 422, '套餐币种必须与租户服务余额账户一致。');
 
-        $subscriptionValues = [
-            'plan_id' => $plan->id,
-            'status' => $request->input('status', 'active'),
-            'starts_at' => now(),
-            'ends_at' => null,
-            'updated_at' => now(),
-        ];
-        $subscriptionExists = DB::table('tenant_subscriptions')->where('tenant_id', $tenantId)->exists();
-        if ($subscriptionExists) {
-            DB::table('tenant_subscriptions')->where('tenant_id', $tenantId)->update($subscriptionValues);
-        } else {
-            DB::table('tenant_subscriptions')->insert($subscriptionValues + [
-                'tenant_id' => $tenantId,
-                'created_at' => now(),
-            ]);
-        }
+        DB::transaction(function () use ($tenantId, $plan, $request): void {
+            $before = DB::table('tenant_subscriptions')->where('tenant_id', $tenantId)->first();
+            $subscriptionValues = [
+                'plan_id' => $plan->id,
+                'status' => $request->input('status', 'active'),
+                'starts_at' => now(),
+                'ends_at' => null,
+                'updated_at' => now(),
+            ];
+            if ($before) {
+                DB::table('tenant_subscriptions')->where('tenant_id', $tenantId)->update($subscriptionValues);
+            } else {
+                DB::table('tenant_subscriptions')->insert($subscriptionValues + [
+                    'tenant_id' => $tenantId,
+                    'created_at' => now(),
+                ]);
+            }
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId, (int) $request->user()->id, 'tenant.subscription_updated', 'tenant', (string) $tenantId,
+                ['before_plan_id' => $before?->plan_id, 'after_plan_id' => $plan->id, 'status' => $subscriptionValues['status']],
+            );
+        }, 3);
 
         return response()->json(['message' => '租户套餐已更新。']);
     }
@@ -137,11 +159,21 @@ final class ServicePlanController extends Controller
             return response()->json(['message' => '套餐状态不正确。', 'errors' => $validator->errors()], 422);
         }
 
-        abort_unless(DB::table('service_plans')->where('id', $planId)->exists(), 404, '套餐不存在。');
-        DB::table('service_plans')->where('id', $planId)->update([
-            'status' => $request->string('status')->toString(),
-            'updated_at' => now(),
-        ]);
+        $plan = DB::table('service_plans')->where('id', $planId)->first();
+        abort_unless($plan, 404, '套餐不存在。');
+        $nextStatus = $request->string('status')->toString();
+        DB::transaction(function () use ($plan, $planId, $nextStatus, $request): void {
+            DB::table('service_plans')->where('id', $planId)->update([
+                'status' => $nextStatus,
+                'updated_at' => now(),
+            ]);
+            if ((string) $plan->status !== $nextStatus) {
+                app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                    null, (int) $request->user()->id, 'service_plan.status_updated', 'service_plan', (string) $planId,
+                    ['code' => $plan->code, 'previous_status' => $plan->status, 'new_status' => $nextStatus],
+                );
+            }
+        }, 3);
 
         return response()->json(['message' => '套餐状态已更新。']);
     }
