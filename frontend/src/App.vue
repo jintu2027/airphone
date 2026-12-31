@@ -12,6 +12,8 @@ const allMenu = [
   { path: '/tenants', label: '租户管理', icon: 'OfficeBuilding', permission: 'tenants.view' },
   { path: '/bots', label: 'Telegram Bot', icon: 'ChatDotRound', permission: 'bots.view' },
   { path: '/groups', label: '群组管理', icon: 'UserFilled', permission: 'groups.view' },
+  { path: '/admins', label: '管理员管理', icon: 'UserFilled', permission: 'admins.manage' },
+  { path: '/roles', label: '角色与权限', icon: 'Lock', permission: 'admins.manage' },
   { path: '/security', label: '账户安全', icon: 'Lock', permission: '' },
 ]
 const menu = computed(() => allMenu.filter((item) => {
