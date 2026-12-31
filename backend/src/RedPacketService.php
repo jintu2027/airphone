@@ -15,7 +15,9 @@ final class RedPacketService {
         return $units;
     }
     private function decimal(int $units): string {
-        return intdiv($units, 10000) . '.' . str_pad((string)($units % 10000), 4, '0', STR_PAD_LEFT);
+        $sign = $units < 0 ? '-' : '';
+        $absolute = abs($units);
+        return $sign . intdiv($absolute, 10000) . '.' . str_pad((string)($absolute % 10000), 4, '0', STR_PAD_LEFT);
     }
     private function split(int $total, int $count): array {
         if ($count < 1 || $count > 100 || $total < $count) throw new RuntimeException('红包金额不足或份数无效');
