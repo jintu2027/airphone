@@ -177,6 +177,35 @@ class AutoRedPacketTest extends TestCase
         $this->assertDatabaseCount('telegram_outbox', 3);
     }
 
+    public function test_red_packet_idempotency_key_rejects_changed_creation_payload(): void
+    {
+        [$tenantId, $chatId, $userId] = $this->createBoundGroup('10.0000');
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $service = new RedPacketService($pdo);
+
+        $packetId = $service->create($tenantId, $chatId, $userId, '2.0000', 2, 'packet:create:stable-1');
+        $this->assertGreaterThan(0, $packetId);
+
+        try {
+            $service->create($tenantId, $chatId, $userId, '3.0000', 2, 'packet:create:stable-1');
+            $this->fail('A red-packet idempotency key must not be reused with a different amount.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('幂等键已被不同的创建参数使用', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('red_packets', 1);
+        $this->assertDatabaseCount('ledger_entries', 1);
+        $wallet = DB::table('user_wallets')
+            ->where('tenant_id', $tenantId)
+            ->where('chat_id', $chatId)
+            ->where('telegram_user_id', $userId)
+            ->first();
+        $this->assertSame(0, bccomp((string) $wallet->available, '8.0000', 4));
+        $this->assertSame(0, bccomp((string) $wallet->frozen, '2.0000', 4));
+    }
+
     private function createBoundGroup(string $available): array
     {
         $tenantId = DB::table('tenants')->insertGetId([
