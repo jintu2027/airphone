@@ -41,6 +41,8 @@ class AdminAuthController extends Controller
                 return response()->json(['message' => 'MFA 配置异常，请联系平台管理员。'], 403);
             }
 
+            DB::table('admin_mfa_challenges')->where('expires_at', '<=', now())->delete();
+            DB::table('admin_mfa_challenges')->where('admin_user_id', $user->id)->delete();
             $challenge = bin2hex(random_bytes(32));
             DB::table('admin_mfa_challenges')->insert([
                 'admin_user_id' => $user->id,
