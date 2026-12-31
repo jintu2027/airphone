@@ -21,7 +21,7 @@ async function submit(): Promise<void> {
       challengeToken.value = result.challengeToken
       return
     }
-    await router.replace('/dashboard')
+    await router.replace(auth.user?.mfa_enabled ? '/dashboard' : '/security')
   } catch (e: unknown) {
     const response = (e as { response?: { data?: { message?: string } } }).response
     error.value = response?.data?.message || '登录失败，请检查账号密码或稍后重试。'
