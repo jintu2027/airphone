@@ -31,6 +31,7 @@ services:
       APP_ENV: production
       APP_DEBUG: "false"
       APP_KEY: ${LARAVEL_APP_KEY:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Set APP_ENCRYPTION_KEY in .env}
       APP_URL: https://${DOMAIN}
       LOG_CHANNEL: stderr
       DB_CONNECTION: mysql
