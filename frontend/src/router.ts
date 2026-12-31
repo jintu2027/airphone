@@ -12,6 +12,7 @@ import AdminsView from './views/AdminsView.vue'
 import RolesView from './views/RolesView.vue'
 import OperationsView from './views/OperationsView.vue'
 import LedgerAdjustmentsView from './views/LedgerAdjustmentsView.vue'
+import AuditLogView from './views/AuditLogView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -29,6 +30,7 @@ const router = createRouter({
     { path: '/roles', component: RolesView, meta: { requiresAuth: true } },
     { path: '/operations', component: OperationsView, meta: { requiresAuth: true } },
     { path: '/operations/adjustments', component: LedgerAdjustmentsView, meta: { requiresAuth: true } },
+    { path: '/operations/audit', component: AuditLogView, meta: { requiresAuth: true } },
     { path: '/security', component: SecurityView, meta: { requiresAuth: true } },
   ],
 })
