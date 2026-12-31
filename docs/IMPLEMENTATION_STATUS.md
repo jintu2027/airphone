@@ -49,9 +49,9 @@ Last updated: 2026-12-31
 - [x] Login/MFA, tenant, Bot/Webhook resync, group/member status, admin, role/permission, billing, plan, reconciliation and dual-control ledger adjustment pages
 - [x] Docker Compose validation and Pilot/Laravel production image builds in CI
 - [x] Server deployment guide documents secrets, migrations, scheduler and preview boundaries
+- [x] Caddy edge request body cap (2 MiB), request header size cap (16 KiB) and baseline security response headers; Caddyfile syntax is checked in CI
 
 ## Still required before complete SaaS / production
-
 - [x] HttpOnly encrypted admin cookie, strict Origin validation for unsafe requests and Bearer disabled by default outside tests (see docs/ADMIN_AUTH.md)
 - [x] Enforce mandatory MFA enrollment for all privileged accounts (ADMIN_MFA_REQUIRED=true by default; enrollment-only API scope until TOTP is confirmed)
 - [x] Platform admin activity-history API/UI with filters and audit-chain verification for high-risk mutations (auth/MFA, tenants/quotas, admins/roles, Bots/groups, plans/subscriptions, top-ups, usage retries and ledger adjustments); [ ] extend coverage to every privileged operation and offsite immutable retention
@@ -61,16 +61,17 @@ Last updated: 2026-12-31
 - [x] Admin ledger-adjustment dual control and hash-chain tamper detection; [ ] immutable/offsite-anchored audit retention and payment refund/dispute workflow
 - [x] Outbox unknown/failed reconciliation UI, tenant-scoped safe manual resend and audited retry records
 - [x] Telegram slash-command rate limit: default 10 per minute per Bot/chat/user, atomic persistent counter and SQLite/MySQL support (see TELEGRAM_ABUSE_CONTROLS.md); callback claims are deliberately excluded to preserve claim fairness
-- [ ] Callback-query flood monitoring and edge-level request/connection limits
+- [ ] Callback-query flood monitoring
+- [x] Edge request/header size limits and security headers; [ ] connection-level limits and callback flood monitoring
 - [x] MySQL 8.4 feature/integration suite plus independent multi-process acceptance (current test counts are reported by CI)
 - [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
 - [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
-- [x] Local MySQL backup publishes atomically only after successful dump and gzip integrity verification; CI tests partial-failure cleanup, restore confirmation guards, invalid archives and pre-restore backup creation\n- [ ] Encrypted offsite backups, staging restore drill, retention policy and point-in-time recovery
+- [x] Local MySQL backup publishes atomically only after successful dump and gzip integrity verification; CI tests partial-failure cleanup, restore confirmation guards, invalid archives and pre-restore backup creation
+- [ ] Encrypted offsite backups, staging restore drill, retention policy and point-in-time recovery
 - [ ] Security review, secrets rotation, production deployment/rollback and live Telegram acceptance
 - [ ] Public frontend/API routing, secure session configuration and production monitoring
 
 ## Accounting and safety invariants
-
 - U is an internal group ledger unit only; it is not USDT, not redeemable and not withdrawable.
 - Group U balances and SaaS service credits are separate ledgers and must never be transferred between one another.
 - Amounts use DECIMAL(20,4); do not use floating-point arithmetic.
@@ -81,11 +82,9 @@ Last updated: 2026-12-31
 - Never commit .env, Bot tokens, payment credentials or private keys.
 
 ## Verification status
-
 Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication, Origin validation, tenant lifecycle and quota enforcement are covered by the SQLite/Laravel and MySQL 8.4 feature suites.
 
-
-Latest full CI run before the deployment-preflight follow-up: https://github.com/jintu2027/airphone/actions/runs/52973002573 (all six jobs passed on the then-current code head). The new deployment-preflight helper and its negative/positive fixtures are included in the current branch and are awaiting their own CI result. CI validates code/build behavior only; it does not replace a real staging restore drill or production acceptance.
+Latest full CI run before the edge-hardening follow-up: https://github.com/jintu2027/airphone/actions/runs/52973942625 (all six jobs passed on the then-current code head). The edge Caddy configuration validation has been added to the next CI run. CI validates code/build behavior only; it does not replace a real staging restore drill or production acceptance.
 
 Telegram slash-command throttling is configured at 10 commands per minute by default per Bot/chat/user; callback claims remain excluded to preserve fairness. Tenant suspension/restoration and configurable quotas are audited; suspended tenants cannot create new packets, bind new groups or create/resume automatic schedules, while existing claims and owner refunds remain available. Existing automatic schedules are skipped during suspension and continue after restoration.
 

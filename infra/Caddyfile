@@ -1,5 +1,19 @@
+{
+    servers {
+        max_header_size 16KB
+    }
+}
+
 {$DOMAIN} {
     encode zstd gzip
+
+    # Bound inbound payloads before they reach application workers.
+    # Telegram updates and Stripe events are JSON; 2 MiB leaves headroom
+    # while limiting oversized-body resource exhaustion.
+    request_body {
+        max_size 2MB
+    }
+
     handle /api/telegram/webhook/* {
         reverse_proxy laravel-api:80
     }
@@ -10,9 +24,11 @@
         reverse_proxy api:80
     }
     header {
+        -Server
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
         X-Content-Type-Options "nosniff"
         Referrer-Policy "no-referrer"
         X-Frame-Options "DENY"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
     }
 }

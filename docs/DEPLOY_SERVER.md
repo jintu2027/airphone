@@ -42,7 +42,7 @@ docker compose logs -f --tail=100 api caddy mysql
 
 On first boot MySQL initializes from `backend/database/schema.sql`. The SQL init script runs only when the MySQL data volume is empty. For an existing Pilot installation, take and verify a backup, then apply all outstanding Laravel migrations (currently `000001`–`000014`) with `php artisan migrate --force` after starting the Laravel preview service. The migrations detect and reuse existing Pilot tables where applicable. Do not rerun migrations manually and never run `docker compose down -v` on a server with data.
 
-Caddy obtains and renews HTTPS certificates automatically. DNS must resolve to the server and ports 80/443 must be reachable.
+Caddy obtains and renews HTTPS certificates automatically. DNS must resolve to the server and ports 80/443 must be reachable. The edge proxy rejects request bodies larger than 2 MiB and HTTP request headers larger than 16 KiB, and adds HSTS, nosniff, referrer, frame and permissions-policy headers. These are payload/header bounds, not a per-IP rate limiter or connection-flood defense; upstream firewall/provider protections and application-level throttling remain necessary.
 
 ## 4. Provision a Telegram Bot
 

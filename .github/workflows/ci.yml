@@ -62,7 +62,6 @@ jobs:
       - name: Build Laravel production image
         run: docker build -f Dockerfile -t airphone-laravel:ci ../..
 
-
   mysql-integration:
     runs-on: ubuntu-latest
     services:
@@ -143,3 +142,5 @@ jobs:
           LARAVEL_APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           DOMAIN: example.test
         run: docker compose --profile laravel config --quiet
+      - name: Validate Caddy production configuration
+        run: docker run --rm -v "${{ github.workspace }}/infra/Caddyfile:/etc/caddy/Caddyfile:ro" -e DOMAIN=example.test caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
