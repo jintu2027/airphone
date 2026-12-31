@@ -172,7 +172,27 @@ Schedule it daily:
 15 2 * * * cd /opt/airphone && /bin/bash deploy/backup-mysql.sh >> /var/log/airphone-backup.log 2>&1
 ```
 
-The script writes the dump to a temporary file and publishes the final `.sql.gz` archive only after the dump command succeeds, the file is non-empty and `gzip -t` verifies the archive. The filename includes a process suffix to avoid same-second collisions. The archive remains local only: encrypt it and copy it to independent off-server storage. Offsite retention and point-in-time recovery are not automated yet.
+The script writes the dump to a temporary file and publishes the final `.sql.gz` archive only after the dump command succeeds, the file is non-empty and `gzip -t` verifies the archive. The filename includes a process suffix to avoid same-second collisions.
+
+For encrypted off-site upload, install `age` and `rclone`, configure an rclone remote with least-privilege write access, and run from the repository root:
+
+```bash
+AGE_RECIPIENT='age1YOUR_PUBLIC_RECIPIENT_KEY' \
+RCLONE_REMOTE='s3:your-private-bucket/airphone' \
+bash deploy/backup-offsite.sh
+```
+
+The helper creates and validates the local MySQL archive, encrypts it with the age public recipient key, uploads only the encrypted archive and SHA-256 sidecar, then downloads the remote archive stream to verify its checksum. Keep the matching age private identity offline and separate from the application host. The helper does not delete remote objects or configure retention; enforce versioning, lifecycle/retention, access logging and object-lock policy at the storage provider.
+
+To restore an encrypted off-site archive, first decrypt it to a protected local path using the separately held private identity, then validate and use the guarded restore helper:
+
+```bash
+age -d -i /secure/airphone-backup.agekey -o /secure/airphone-restore.sql.gz /secure/airphone-backup.sql.gz.age
+gzip -t /secure/airphone-restore.sql.gz
+RESTORE_CONFIRM=YES RESTORE_WRITES_QUIESCED=YES bash deploy/restore-mysql.sh /secure/airphone-restore.sql.gz
+```
+
+CI uses mocked age/rclone commands to test encryption/upload flow and checksum verification; it does not prove access to your actual cloud account. Provider retention, staging restore and point-in-time recovery still require operational acceptance.
 - A guarded restore helper is available at `deploy/restore-mysql.sh`. First stop every application writer (Pilot API, Outbox worker, Laravel API and scheduler), verify the selected backup and ensure a maintenance window. Then run:
   ```bash
   RESTORE_CONFIRM=YES RESTORE_WRITES_QUIESCED=YES bash deploy/restore-mysql.sh backups/airphone-mysql-YYYYMMDDTHHMMSSZ-PID.sql.gz

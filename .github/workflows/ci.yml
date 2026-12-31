@@ -31,6 +31,8 @@ jobs:
         run: bash deploy/tests/restore-mysql-test.sh
       - name: Deployment preflight validation test
         run: bash deploy/tests/preflight-test.sh
+      - name: Encrypted off-site backup upload test
+        run: bash deploy/tests/backup-offsite-test.sh
 
   container-build:
     runs-on: ubuntu-latest
