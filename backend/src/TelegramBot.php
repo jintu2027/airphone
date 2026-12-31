@@ -29,12 +29,16 @@ final class TelegramBot {
         $updateId=(int)($update['update_id'] ?? 0);
         if ($updateId < 1) return;
         $botId=(int)$this->bot['id'];
-        $q=$this->db->prepare("INSERT IGNORE INTO telegram_updates (bot_id,update_id,status,attempts,received_at,updated_at) VALUES (?,?, 'received',0,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+        $nowSql = $this->nowExpression();
+        $q=$this->prepareInsertIgnore("INSERT IGNORE INTO telegram_updates (bot_id,update_id,status,attempts,received_at,updated_at) VALUES (?,?, 'received',0,{$nowSql},{$nowSql})");
         $q->execute([$botId,$updateId]);
 
         // Reclaim a processing lease only after five minutes. The business writes below
         // are idempotent, so a Telegram retry cannot create a second packet or claim.
-        $q=$this->db->prepare("UPDATE telegram_updates SET status='processing',attempts=attempts+1,last_error=NULL,updated_at=UTC_TIMESTAMP() WHERE bot_id=? AND update_id=? AND (status IN ('received','failed') OR (status='processing' AND updated_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE))");
+        $staleCondition = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            ? "updated_at < datetime('now','-5 minutes')"
+            : 'updated_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE';
+        $q=$this->db->prepare("UPDATE telegram_updates SET status='processing',attempts=attempts+1,last_error=NULL,updated_at={$nowSql} WHERE bot_id=? AND update_id=? AND (status IN ('received','failed') OR (status='processing' AND {$staleCondition}))");
         $q->execute([$botId,$updateId]);
         if ($q->rowCount() !== 1) return;
 
@@ -42,11 +46,11 @@ final class TelegramBot {
         $this->outboxSequence=0;
         try {
             $this->processUpdate($update,$updateId);
-            $q=$this->db->prepare("UPDATE telegram_updates SET status='processed',processed_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),last_error=NULL WHERE bot_id=? AND update_id=? AND status='processing'");
+            $q=$this->db->prepare("UPDATE telegram_updates SET status='processed',processed_at={$nowSql},updated_at={$nowSql},last_error=NULL WHERE bot_id=? AND update_id=? AND status='processing'");
             $q->execute([$botId,$updateId]);
         } catch (\Throwable $e) {
             $message=substr($e->getMessage(),0,1000);
-            $q=$this->db->prepare("UPDATE telegram_updates SET status='failed',last_error=?,updated_at=UTC_TIMESTAMP() WHERE bot_id=? AND update_id=? AND status='processing'");
+            $q=$this->db->prepare("UPDATE telegram_updates SET status='failed',last_error=?,updated_at={$nowSql} WHERE bot_id=? AND update_id=? AND status='processing'");
             $q->execute([$message,$botId,$updateId]);
             throw $e;
         } finally {
@@ -174,7 +178,8 @@ final class TelegramBot {
         }
         $sequence=++$this->outboxSequence;
         $key='update:'.$this->activeUpdateId.':message:'.$sequence;
-        $q=$this->db->prepare("INSERT IGNORE INTO telegram_outbox (bot_id,idempotency_key,method,payload,status,attempts,available_at,created_at,updated_at) VALUES (?,?, 'sendMessage',?,'pending',0,UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+        $nowSql = $this->nowExpression();
+        $q=$this->prepareInsertIgnore("INSERT IGNORE INTO telegram_outbox (bot_id,idempotency_key,method,payload,status,attempts,available_at,created_at,updated_at) VALUES (?,?, 'sendMessage',?,'pending',0,{$nowSql},{$nowSql},{$nowSql})");
         $q->execute([(int)$this->bot['id'],$key,json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)]);
     }
 
@@ -182,6 +187,17 @@ final class TelegramBot {
         if ($method !== 'sendMessage') throw new RuntimeException('Unsupported Telegram outbox method');
         $this->telegram($method,$payload);
     }
+    private function nowExpression(): string {
+        return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'CURRENT_TIMESTAMP' : 'UTC_TIMESTAMP()';
+    }
+
+    private function prepareInsertIgnore(string $sql): \PDOStatement {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $sql = preg_replace('/^INSERT IGNORE INTO/i', 'INSERT OR IGNORE INTO', $sql) ?? $sql;
+        }
+        return $this->db->prepare($sql);
+    }
+
     private function answerCallback(string $id,string $text): void {
         $this->telegram('answerCallbackQuery',['callback_query_id'=>$id,'text'=>$text,'show_alert'=>false]);
     }
