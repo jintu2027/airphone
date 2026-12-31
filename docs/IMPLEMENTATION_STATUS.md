@@ -60,7 +60,8 @@ Last updated: 2026-12-31
 - [x] Reconciliation discrepancy repair requests with evidence reference, two-person approval, non-negative balance checks and ledger-backed adjustments (see ADJUSTMENT_AUDIT.md)
 - [x] Admin ledger-adjustment dual control and hash-chain tamper detection; [ ] immutable/offsite-anchored audit retention and payment refund/dispute workflow
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
-- [ ] Rate limits and abuse controls for Telegram user commands and callbacks
+- [x] Telegram slash-command rate limit: default 10 per minute per Bot/chat/user, atomic persistent counter and SQLite/MySQL support (see TELEGRAM_ABUSE_CONTROLS.md); callback claims are deliberately excluded to preserve claim fairness
+- [ ] Callback-query flood monitoring, tenant-level quotas/suspension and edge-level request/connection limits
 - [x] MySQL 8.4 feature/integration suite plus independent multi-process acceptance (current test counts are reported by CI)
 - [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
 - [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
@@ -81,11 +82,13 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication and Origin validation have passed the SQLite/Laravel feature suite and MySQL 8.4 feature suite; the final logout-revocation test is being added to CI.
+Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication and Origin validation are covered by the SQLite/Laravel and MySQL 8.4 feature suites.
 
 
-Full GitHub Actions run 52953590237 (https://github.com/jintu2027/airphone/actions/runs/52953590237) passed all six jobs on commit ad6fa75f5f4d27ba2ad2e31963ee4b1249c022df: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three independent multi-process concurrency acceptance scenarios.
+Full GitHub Actions run 52954263102 (https://github.com/jintu2027/airphone/actions/runs/52954263102) passed all six jobs on commit 27808243fd233ab845517aea4a7e6b1f515ac9db: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three independent multi-process concurrency acceptance scenarios.
 
-The MySQL 8.4 multi-process acceptance script uses separate child-process database connections to race two final-packet claimants, two automatic-packet schedulers against one authorization budget, and two Stripe webhook callbacks with distinct provider event IDs. Assertions verify one winning claim, no duplicate schedule run or Telegram outbox message, no budget overrun, and exactly one wallet credit/top-up ledger entry. This is CI acceptance, not a substitute for live Telegram/Stripe account acceptance or production load testing.
+Both SQLite/Laravel and MySQL 8.4 suites passed 53 tests and 327 assertions. The MySQL 8.4 multi-process acceptance script uses separate child-process database connections to race two final-packet claimants, two automatic-packet schedulers against one authorization budget, and two Stripe webhook callbacks with distinct provider event IDs. Assertions verify one winning claim, no duplicate schedule run or Telegram outbox message, no budget overrun, and exactly one wallet credit/top-up ledger entry.
 
-The audit-chain tamper test now changes a deterministic event field rather than relying on MySQL JSON-column affected-row semantics. Audit verification detected the altered event in the passing MySQL suite. The chain remains tamper-evident rather than immutable against a privileged database administrator; independent offsite/WORM checkpoints and restricted DB permissions remain production requirements.
+The same CI run verifies the per-Bot/chat/Telegram-user slash-command limiter (10 commands per minute by default) against SQLite and MySQL. Rate-limited updates are acknowledged and marked processed; callback claims are excluded to avoid changing claimant fairness. This is CI acceptance, not a substitute for live Telegram/Stripe account acceptance or production load testing.
+
+The audit-chain tamper test changes a deterministic event field; audit verification detects the altered event in the passing MySQL suite. The chain remains tamper-evident rather than immutable against a privileged database administrator; independent offsite/WORM checkpoints and restricted DB permissions remain production requirements.
