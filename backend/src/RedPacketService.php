@@ -106,8 +106,10 @@ final class RedPacketService {
     }
     public function claim(int $tenantId, int $packetId, string $chatId, string $claimerId): string {
         $this->db->beginTransaction();
+        $nowSql = $this->nowExpression();
+        $lockClause = $this->lockClause();
         try {
-            $q=$this->db->prepare('SELECT *, (expires_at<=UTC_TIMESTAMP()) AS is_expired FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=? FOR UPDATE');
+            $q=$this->db->prepare('SELECT *, (expires_at<='.$nowSql.') AS is_expired FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=?'.$lockClause);
             $q->execute([$packetId,$tenantId,$chatId]); $p=$q->fetch();
             if (!$p) throw new RuntimeException('红包不存在');
             $q=$this->db->prepare('SELECT amount FROM red_packet_claims WHERE red_packet_id=? AND telegram_user_id=? LIMIT 1');
@@ -130,7 +132,7 @@ final class RedPacketService {
             $amount = $left === 1 ? $remaining : random_int(1, $randomMax);
             $owner=$this->wallet($tenantId,$chatId,(string)$p['owner_telegram_user_id'],true);
             $claimer=$this->wallet($tenantId,$chatId,$claimerId,true);
-            $q=$this->db->prepare('INSERT INTO red_packet_claims (red_packet_id,tenant_id,telegram_user_id,amount,claimed_at) VALUES (?,?,?,?,UTC_TIMESTAMP())');
+            $q=$this->db->prepare('INSERT INTO red_packet_claims (red_packet_id,tenant_id,telegram_user_id,amount,claimed_at) VALUES (?,?,?,?,'.$nowSql.')');
             $q->execute([$packetId,$tenantId,$claimerId,$this->decimal($amount)]);
             $newRemaining=$remaining-$amount; $newCount=$left-1;
             $status=$newCount===0?'completed':'active';
@@ -141,11 +143,11 @@ final class RedPacketService {
                 $candidate=$q->fetch();
                 if ($candidate) { $candidateId=(string)$candidate['telegram_user_id']; $candidateAmount=(string)$candidate['amount']; }
             }
-            $q=$this->db->prepare('UPDATE red_packets SET remaining_amount=?,remaining_count=?,status=?,next_round_candidate_telegram_user_id=?,next_round_candidate_amount=?,updated_at=UTC_TIMESTAMP() WHERE id=?');
+            $q=$this->db->prepare('UPDATE red_packets SET remaining_amount=?,remaining_count=?,status=?,next_round_candidate_telegram_user_id=?,next_round_candidate_amount=?,updated_at='.$nowSql.' WHERE id=?');
             $q->execute([$this->decimal($newRemaining),$newCount,$status,$candidateId,$candidateAmount,$packetId]);
-            $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at=UTC_TIMESTAMP() WHERE id=?');
+            $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at='.$nowSql.' WHERE id=?');
             $q->execute([$this->decimal($amount),$owner['id']]);
-            $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,updated_at=UTC_TIMESTAMP() WHERE id=?');
+            $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,updated_at='.$nowSql.' WHERE id=?');
             $q->execute([$this->decimal($amount),$claimer['id']]);
             $this->ledger($tenantId,(int)$owner['id'],'redpacket_claim_out',0,-$amount,'redpacket',$packetId,'claim-out:'.$packetId.':'.$claimerId);
             $this->ledger($tenantId,(int)$claimer['id'],'redpacket_claim_in',$amount,0,'redpacket',$packetId,'claim-in:'.$packetId.':'.$claimerId);
@@ -155,8 +157,10 @@ final class RedPacketService {
     }
     public function cancel(int $tenantId,int $packetId,string $chatId,string $requesterId): string {
         $this->db->beginTransaction();
+        $nowSql = $this->nowExpression();
+        $lockClause = $this->lockClause();
         try {
-            $q=$this->db->prepare('SELECT *, (expires_at<=UTC_TIMESTAMP()) AS is_expired FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=? FOR UPDATE');
+            $q=$this->db->prepare('SELECT *, (expires_at<='.$nowSql.') AS is_expired FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=?'.$lockClause);
             $q->execute([$packetId,$tenantId,$chatId]);
             $packet=$q->fetch();
             if (!$packet) throw new RuntimeException('红包不存在');
@@ -177,7 +181,9 @@ final class RedPacketService {
         $limit=max(1,min(500,$limit));
         $this->db->beginTransaction();
         try {
-            $q=$this->db->query("SELECT * FROM red_packets WHERE status='active' AND expires_at<=UTC_TIMESTAMP() ORDER BY expires_at,id LIMIT {$limit} FOR UPDATE SKIP LOCKED");
+            $nowSql = $this->nowExpression();
+            $lockSql = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE SKIP LOCKED';
+            $q=$this->db->query("SELECT * FROM red_packets WHERE status='active' AND expires_at<={$nowSql} ORDER BY expires_at,id LIMIT {$limit}{$lockSql}");
             $packets=$q->fetchAll();
             foreach ($packets as $packet) $this->refundPacket($packet);
             $this->db->commit();
@@ -200,7 +206,8 @@ final class RedPacketService {
             $entryType=$finalStatus==='cancelled'?'redpacket_cancel_refund':'redpacket_expire_refund';
             $this->ledger((int)$packet['tenant_id'],(int)$owner['id'],$entryType,$remaining,-$remaining,'redpacket',(int)$packet['id'],($finalStatus==='cancelled'?'cancel:':'expire:').(int)$packet['id']);
         }
-        $q=$this->db->prepare("UPDATE red_packets SET remaining_amount='0.0000',remaining_count=0,status=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='active'");
+        $nowSql = $this->nowExpression();
+        $q=$this->db->prepare("UPDATE red_packets SET remaining_amount='0.0000',remaining_count=0,status=?,updated_at={$nowSql} WHERE id=? AND status='active'");
         $q->execute([$finalStatus,(int)$packet['id']]);
     }
 
@@ -221,5 +228,8 @@ final class RedPacketService {
     }
     private function nowExpression(): string {
         return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'?'CURRENT_TIMESTAMP':'UTC_TIMESTAMP()';
+    }
+    private function lockClause(): string {
+        return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'?'':' FOR UPDATE';
     }
 }
