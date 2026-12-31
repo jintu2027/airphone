@@ -30,6 +30,10 @@ class TelegramBotController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        if (!config('telegram.webhooks_enabled')) {
+            return response()->json(['message' => 'Laravel Webhook 尚未启用。请先完成 Caddy 路由切换并启用 TELEGRAM_WEBHOOKS_ENABLED。'], 503);
+        }
+
         $validator = Validator::make($request->all(), [
             'bot_token' => ['required', 'string', 'max:512', 'regex:/^\d{5,15}:[A-Za-z0-9_-]{20,}$/'],
             'tenant_id' => [$request->user()->is_super_admin ? 'required' : 'sometimes', 'integer', 'min:1'],
