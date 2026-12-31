@@ -61,7 +61,7 @@ curl -fsS https://bot.example.com/health/ready
 docker compose logs --tail=100 api
 ```
 
-Add the bot to your target group and grant it permission to read commands and send messages (administrator access is recommended so Telegram reliably returns member status). A group owner or administrator runs `/bind` in that group. Then use `/balance` and `/redpacket 10 5`. Users claim through the inline button. The sender cannot claim their own packet; each Telegram user can claim once per packet.
+Add the bot to your target group, promote it to administrator, and grant it permission to read commands and send messages. Telegram only guarantees getChatMember results for other users when the bot is an administrator. A group owner or administrator runs `/bind` in that group. Then use `/balance` and `/redpacket 10 5`. Users claim through the inline button. The sender cannot claim their own packet; each Telegram user can claim once per packet.
 
 ## 7. Backups and operations
 
