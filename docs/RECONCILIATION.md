@@ -25,7 +25,8 @@ The Vue console exposes this as 账务对账. The endpoint is restricted to plat
 - Ledger, wallet, packet and claim tenant identifiers remain consistent.
 - Charged usage events have a matching service-ledger debit.
 - Paid payment orders have a matching service-ledger credit.
-- Operational alerts include failed/stale Telegram updates, unknown/failed Outbox deliveries, paused/failed automatic packet runs and failed payment webhooks.
+- Paid top-up amounts match their corresponding service-ledger credits; orphaned top-up ledger entries without a payment order are reported.
+- Operational alerts include failed/stale Telegram updates, unknown/failed Outbox deliveries, paused/failed automatic packet runs and failed payment webhooks. Stripe refund events are held as failed/manual-review events until a separately audited wallet-reversal policy is implemented.
 
 ## What the report does not do
 
