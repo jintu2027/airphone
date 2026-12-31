@@ -15,6 +15,7 @@ class TelegramBotApiTest extends TestCase
 
     public function test_super_admin_can_provision_a_bot_without_exposing_its_token(): void
     {
+        config(['telegram.webhooks_enabled' => true]);
         $tenant = Tenant::query()->create([
             'name' => 'Bot Tenant',
             'status' => 'active',
@@ -73,6 +74,7 @@ class TelegramBotApiTest extends TestCase
 
     public function test_bot_remains_disabled_when_telegram_does_not_confirm_webhook(): void
     {
+        config(['telegram.webhooks_enabled' => true]);
         $tenant = Tenant::query()->create([
             'name' => 'Bot Tenant',
             'status' => 'active',
