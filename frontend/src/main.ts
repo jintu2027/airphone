@@ -7,6 +7,7 @@ import {
   Expand,
   Fold,
   Lock,
+  Money,
   OfficeBuilding,
   UserFilled,
 } from '@element-plus/icons-vue'
@@ -22,6 +23,7 @@ app.component('DataLine', DataLine)
 app.component('Expand', Expand)
 app.component('Fold', Fold)
 app.component('Lock', Lock)
+app.component('Money', Money)
 app.component('OfficeBuilding', OfficeBuilding)
 app.component('UserFilled', UserFilled)
 app.mount('#app')
