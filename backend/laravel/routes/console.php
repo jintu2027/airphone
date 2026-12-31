@@ -1,5 +1,7 @@
 <?php
 
+use Airphone\AutoRedPacketService;
+use Airphone\RedPacketService;
 use App\Models\AdminUser;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Artisan;
@@ -67,3 +69,20 @@ Artisan::command('admin:create {email} {--name=} {--tenant=} {--super-admin}', f
     $this->info('Administrator account created. Require MFA enrollment before production use.');
     return 0;
 })->purpose('Create a platform or tenant administrator without public registration');
+
+Artisan::command('red-packets:auto-run {--limit=50}', function (): int {
+    $pdo = DB::connection()->getPdo();
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
+    $limit = max(1, min(200, (int) $this->option('limit')));
+    $completed = (new AutoRedPacketService($pdo, new RedPacketService($pdo)))->runDue($limit);
+
+    $this->info("Automatic red packet schedules completed: {$completed}");
+
+    return 0;
+})->purpose('Dispatch due, explicitly authorized automatic red packet schedules');
+
+Schedule::command('red-packets:auto-run --limit=50')
+    ->everyMinute()
+    ->withoutOverlapping(2);
