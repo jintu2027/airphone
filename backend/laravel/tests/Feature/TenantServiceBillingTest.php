@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\AdminUser;
 use App\Services\TenantServiceCreditService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class TenantServiceBillingTest extends TestCase
@@ -89,6 +92,40 @@ class TenantServiceBillingTest extends TestCase
             'amount' => '0.1235',
             'status' => 'charged',
         ]);
+    }
+
+    public function test_super_admin_can_retry_insufficient_usage_after_service_wallet_credit(): void
+    {
+        [$tenantId, $walletId] = $this->createTenantWallet('Usage Retry Tenant', '0.5000');
+        $this->createPlan($tenantId, '1.00000000');
+        $service = app(TenantServiceCreditService::class);
+        $usage = $service->recordUsage($tenantId, 'telegram_update', '1', 'telegram:update:retry:1');
+        $this->assertSame('insufficient_balance', $usage['status']);
+
+        $service->credit($tenantId, '1.0000', 'payment:verified:retry-1');
+        $adminId = DB::table('admin_users')->insertGetId([
+            'name' => 'Platform Admin',
+            'email' => 'billing-retry-admin@example.test',
+            'password' => Hash::make('a-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+            'mfa_enabled' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Sanctum::actingAs(AdminUser::query()->findOrFail($adminId));
+
+        $this->postJson('/api/admin/billing/usage/'.$usage['usage_event_id'].'/retry', [
+            'tenant_id' => $tenantId,
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'charged');
+
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('id', $walletId)->value('balance'), '0.5000', 4));
+        $this->assertDatabaseHas('service_usage_events', [
+            'id' => $usage['usage_event_id'],
+            'status' => 'charged',
+        ]);
+        $this->assertDatabaseCount('tenant_service_ledger_entries', 2);
     }
 
     private function createTenantWallet(string $name, string $balance): array
