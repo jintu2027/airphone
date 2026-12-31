@@ -38,7 +38,11 @@
 
 ## 2. 上传 ZIP 并解压
 
-把 airphone-deployment.zip 上传到服务器，例如 /opt：
+先下载 GitHub Actions 生成的 airphone-deployment-bundle.zip，在电脑上解压外层 artifact 包，并在包含 SHA256SUMS 的目录验证：
+
+    sha256sum -c SHA256SUMS
+
+确认通过后，将其中的 airphone-deployment.zip 上传到服务器，例如放在 /opt：
 
     sudo mkdir -p /opt/airphone
     sudo chown "$USER":"$USER" /opt/airphone
@@ -46,10 +50,8 @@
     unzip /path/to/airphone-deployment.zip
     cd airphone
     cat BUILD_COMMIT.txt
-    sha256sum -c SHA256SUMS
 
-ZIP 内含完整 Git 跟踪源码、部署脚本和本手册，不包含 .git、node_modules、运行时 vendor 或真实 .env。若缺少 BUILD_COMMIT.txt 或 SHA256SUMS，先确认下载的是本次 CI 生成的完整部署包。
-
+源码 ZIP 内含完整 Git 跟踪源码、部署脚本、BUILD_COMMIT.txt 和本手册；不包含 .git、node_modules、运行时 vendor 或真实 .env。SHA256SUMS 位于外层 artifact 包，用于在上传前验证源码 ZIP。
 ## 3. 配置域名与密钥
 
     cp .env.example .env
