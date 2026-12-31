@@ -30,6 +30,8 @@ class AdminUser extends Authenticatable
             'is_super_admin' => 'boolean',
             'is_active' => 'boolean',
             'mfa_enabled' => 'boolean',
+            'mfa_secret' => 'encrypted',
+            'mfa_recovery_codes' => 'encrypted:array',
             'last_login_at' => 'datetime',
         ];
     }
