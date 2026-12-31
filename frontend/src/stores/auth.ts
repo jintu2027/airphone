@@ -17,6 +17,7 @@ export interface LoginResult {
 }
 
 const TOKEN_KEY = 'airphone_admin_token'
+const TENANT_KEY = 'airphone_admin_tenant'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(sessionStorage.getItem(TOKEN_KEY))
@@ -27,6 +28,8 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = accessToken
     user.value = profile
     sessionStorage.setItem(TOKEN_KEY, accessToken)
+    if (profile.tenant_id) sessionStorage.setItem(TENANT_KEY, String(profile.tenant_id))
+    else sessionStorage.removeItem(TENANT_KEY)
   }
 
   async function login(email: string, password: string): Promise<LoginResult> {
@@ -50,6 +53,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token.value) return
     const { data } = await api.get('/admin/auth/me')
     user.value = data.user as AdminProfile
+    if (user.value.tenant_id) sessionStorage.setItem(TENANT_KEY, String(user.value.tenant_id))
+    else sessionStorage.removeItem(TENANT_KEY)
   }
 
   async function logout(): Promise<void> {
@@ -64,6 +69,7 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = null
     user.value = null
     sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(TENANT_KEY)
   }
 
   return { token, user, isAuthenticated, login, verifyMfa, loadUser, logout, clearSession }
