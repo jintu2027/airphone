@@ -15,29 +15,29 @@ Artisan::command('admin:create {email} {--name=} {--tenant=} {--super-admin}', f
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $this->error('Email address is invalid.');
-        return self::FAILURE;
+        return 1;
     }
 
     if (AdminUser::query()->where('email', $email)->exists()) {
         $this->error('An administrator with this email already exists.');
-        return self::FAILURE;
+        return 1;
     }
 
     if (!$isSuperAdmin && (!$tenantId || !Tenant::query()->whereKey($tenantId)->where('status', 'active')->exists())) {
         $this->error('A valid active --tenant is required for tenant administrators.');
-        return self::FAILURE;
+        return 1;
     }
 
     $password = $this->secret('Initial password (minimum 14 characters)');
     if (!is_string($password) || strlen($password) < 14) {
         $this->error('Password must contain at least 14 characters.');
-        return self::FAILURE;
+        return 1;
     }
 
     $confirmed = $this->secret('Confirm password');
     if (!hash_equals($password, (string) $confirmed)) {
         $this->error('Password confirmation does not match.');
-        return self::FAILURE;
+        return 1;
     }
 
     DB::transaction(function () use ($email, $name, $isSuperAdmin, $tenantId, $password): void {
@@ -65,5 +65,5 @@ Artisan::command('admin:create {email} {--name=} {--tenant=} {--super-admin}', f
     });
 
     $this->info('Administrator account created. Require MFA enrollment before production use.');
-    return self::SUCCESS;
+    return 0;
 })->purpose('Create a platform or tenant administrator without public registration');
