@@ -246,9 +246,15 @@ final class RedPacketService {
             $this->db->beginTransaction();
             return ['owns' => true, 'savepoint' => false];
         } catch (\PDOException $exception) {
-            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') throw $exception;
-            $this->db->exec('SAVEPOINT red_packet_unit');
-            return ['owns' => false, 'savepoint' => true];
+            // Some PDO drivers report an already-open framework transaction
+            // inconsistently through inTransaction(); a savepoint is safe in
+            // either case and fails cleanly when no outer transaction exists.
+            try {
+                $this->db->exec('SAVEPOINT red_packet_unit');
+                return ['owns' => false, 'savepoint' => true];
+            } catch (\Throwable) {
+                throw $exception;
+            }
         }
     }
     private function commitUnit(array $unit): void {
