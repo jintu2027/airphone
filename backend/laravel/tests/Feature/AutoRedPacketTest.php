@@ -112,7 +112,7 @@ class AutoRedPacketTest extends TestCase
         try {
             $service->resume($tenantId, $scheduleId, '999999');
             $this->fail('A different Telegram user must not resume this schedule.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('只有计划发起人', $exception->getMessage());
         }
 
