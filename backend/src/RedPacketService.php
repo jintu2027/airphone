@@ -66,7 +66,7 @@ final class RedPacketService {
             if ($existingClaim) { $this->db->commit(); return (string)$existingClaim['amount']; }
             if ($p['status']!=='active' || (int)$p['remaining_count']<1) throw new RuntimeException('红包已结束');
             if ((int)$p['is_expired'] === 1) {
-                $this->refundPacket($p);
+                $this->refundPacket($p,'expired');
                 $this->db->commit();
                 throw new RuntimeException('红包已过期，未领取金额已退回');
             }
@@ -103,6 +103,26 @@ final class RedPacketService {
             return $this->decimal($amount);
         } catch (\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
     }
+    public function cancel(int $tenantId,int $packetId,string $chatId,string $requesterId): string {
+        $this->db->beginTransaction();
+        try {
+            $q=$this->db->prepare('SELECT *, (expires_at<=UTC_TIMESTAMP()) AS is_expired FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=? FOR UPDATE');
+            $q->execute([$packetId,$tenantId,$chatId]);
+            $packet=$q->fetch();
+            if (!$packet) throw new RuntimeException('红包不存在');
+            if ($packet['owner_telegram_user_id'] !== $requesterId) throw new RuntimeException('只有红包发起人可以撤销');
+            if ($packet['status'] !== 'active') throw new RuntimeException('只有进行中的红包可以撤销');
+            $refund=$this->decimal($this->units((string)$packet['remaining_amount']));
+            $finalStatus=(int)$packet['is_expired']===1 ? 'expired' : 'cancelled';
+            $this->refundPacket($packet,$finalStatus);
+            $this->db->commit();
+            return $refund;
+        } catch (\\Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function expireDue(int $limit = 100): int {
         $limit=max(1,min(500,$limit));
         $this->db->beginTransaction();
@@ -119,7 +139,7 @@ final class RedPacketService {
     }
 
     /** Must be called while the packet row is locked in the current transaction. */
-    private function refundPacket(array $packet): void {
+    private function refundPacket(array $packet,string $finalStatus='expired'): void {
         $remaining=$this->units((string)$packet['remaining_amount']);
         $owner=$this->wallet((int)$packet['tenant_id'],(string)$packet['chat_id'],(string)$packet['owner_telegram_user_id'],true);
         if ($remaining > 0) {
@@ -127,10 +147,10 @@ final class RedPacketService {
             $decimal=$this->decimal($remaining);
             $q->execute([$decimal,$decimal,$owner['id'],$decimal]);
             if ($q->rowCount() !== 1) throw new RuntimeException('红包退款失败：发起人冻结余额不足，需人工对账');
-            $this->ledger((int)$packet['tenant_id'],(int)$owner['id'],'redpacket_expire_refund',$remaining,-$remaining,'redpacket',(int)$packet['id'],'expire:'.(int)$packet['id']);
+            $this->ledger((int)$packet['tenant_id'],(int)$owner['id'],'redpacket_expire_refund',$remaining,-$remaining,'redpacket',(int)$packet['id'],($finalStatus==='cancelled'?'cancel:':'expire:').(int)$packet['id']);
         }
-        $q=$this->db->prepare("UPDATE red_packets SET remaining_amount='0.0000',remaining_count=0,status='expired',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='active'");
-        $q->execute([(int)$packet['id']]);
+        $q=$this->db->prepare("UPDATE red_packets SET remaining_amount='0.0000',remaining_count=0,status=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='active'");
+        $q->execute([$finalStatus,(int)$packet['id']]);
     }
 
     private function wallet(int $tenantId,string $chatId,string $userId,bool $lock): array {
