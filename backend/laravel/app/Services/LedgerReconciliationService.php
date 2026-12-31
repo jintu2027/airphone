@@ -117,9 +117,12 @@ final class LedgerReconciliationService
                 }
             }
 
-            $countInvariant = $packet->status === 'active'
-                ? ($claimCount + $remainingCount === (int) $packet->total_count)
-                : ($remainingCount === 0);
+            $countInvariant = match ($packet->status) {
+                'active' => $claimCount + $remainingCount === (int) $packet->total_count,
+                'completed' => $claimCount === (int) $packet->total_count && $remainingCount === 0,
+                'expired', 'cancelled' => $remainingCount === 0,
+                default => false,
+            };
 
             if (!$validStatus
                 || !$countInvariant
@@ -140,6 +143,21 @@ final class LedgerReconciliationService
                 ];
             }
         }
+
+        $groupLedgerTenantMismatch = DB::table('ledger_entries as l')
+            ->join('user_wallets as w', 'w.id', '=', 'l.wallet_id')
+            ->whereColumn('l.tenant_id', '<>', 'w.tenant_id')
+            ->count();
+
+        $serviceLedgerTenantMismatch = DB::table('tenant_service_ledger_entries as l')
+            ->join('tenant_service_wallets as w', 'w.id', '=', 'l.wallet_id')
+            ->whereColumn('l.tenant_id', '<>', 'w.tenant_id')
+            ->count();
+
+        $claimTenantMismatch = DB::table('red_packet_claims as c')
+            ->join('red_packets as p', 'p.id', '=', 'c.red_packet_id')
+            ->whereColumn('c.tenant_id', '<>', 'p.tenant_id')
+            ->count();
 
         $usageMissingLedger = DB::table('service_usage_events as e')
             ->leftJoin('tenant_service_ledger_entries as l', function ($join): void {
@@ -195,6 +213,18 @@ final class LedgerReconciliationService
                 'scanned' => $packets->count(),
                 'discrepancies' => count($packetIssues),
                 'samples' => array_slice($packetIssues, 0, 50),
+            ],
+            'group_ledger_tenant_mismatch' => [
+                'discrepancies' => (int) $groupLedgerTenantMismatch,
+                'samples' => [],
+            ],
+            'service_ledger_tenant_mismatch' => [
+                'discrepancies' => (int) $serviceLedgerTenantMismatch,
+                'samples' => [],
+            ],
+            'packet_claim_tenant_mismatch' => [
+                'discrepancies' => (int) $claimTenantMismatch,
+                'samples' => [],
             ],
             'charged_usage_missing_ledger' => [
                 'discrepancies' => count($usageMissingLedger),
