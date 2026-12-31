@@ -44,6 +44,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::post('/tenants', [TenantController::class, 'store'])->middleware('super-admin');
     Route::get('/bots', [TelegramBotController::class, 'index'])->middleware('permission:bots.view');
     Route::post('/bots', [TelegramBotController::class, 'store'])->middleware('permission:bots.manage');
+    Route::post('/bots/{botId}/sync-webhook', [TelegramBotController::class, 'syncWebhook'])->middleware('permission:bots.manage');
     Route::post('/bots/{botId}/disable', [TelegramBotController::class, 'disable'])->middleware('permission:bots.manage');
     Route::get('/admins', [AdminUserController::class, 'index'])->middleware('permission:admins.manage');
     Route::post('/admins', [AdminUserController::class, 'store'])->middleware('permission:admins.manage');
