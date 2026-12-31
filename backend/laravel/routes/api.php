@@ -8,11 +8,14 @@ use App\Http\Controllers\Api\TelegramGroupController;
 use App\Http\Controllers\Api\TelegramGroupMemberController;
 use App\Http\Controllers\Api\ServiceBillingController;
 use App\Http\Controllers\Api\ServicePlanController;
+use App\Http\Controllers\Api\ServicePaymentController;
+use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/telegram/webhook/{pathSecret}', TelegramWebhookController::class)->where('pathSecret', '[a-f0-9]{48}');
+Route::post('/payments/stripe/webhook', StripeWebhookController::class)->middleware('throttle:stripe-webhook');
 
 Route::get('/health', function () {
     return response()->json([
@@ -53,6 +56,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/groups', [TelegramGroupController::class, 'index'])->middleware('permission:groups.view');
     Route::patch('/groups/{groupId}/status', [TelegramGroupController::class, 'updateStatus'])->middleware('permission:groups.manage');
     Route::get('/groups/{groupId}/members', [TelegramGroupMemberController::class, 'index'])->middleware('permission:groups.members.view');
+    Route::post('/billing/topups', [ServicePaymentController::class, 'createTopup'])->middleware('permission:billing.manage');
     Route::get('/billing/overview', [ServiceBillingController::class, 'overview'])->middleware('permission:billing.view');
     Route::get('/billing/ledger', [ServiceBillingController::class, 'ledger'])->middleware('permission:billing.view');
     Route::get('/billing/usage', [ServiceBillingController::class, 'usage'])->middleware('permission:billing.view');
