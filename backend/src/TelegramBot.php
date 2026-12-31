@@ -90,8 +90,7 @@ final class TelegramBot {
                     if (!in_array(($member['status'] ?? ''),['creator','administrator'],true)) {
                         $this->send($chatId,'只有群主或群管理员可以绑定群组。');
                     } else {
-                        $q=$this->db->prepare("INSERT INTO telegram_groups (tenant_id,bot_id,chat_id,title,status,bound_by_telegram_user_id,bound_at) VALUES (?,?,?,?,'active',?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE bot_id=VALUES(bot_id),title=VALUES(title),status='active',bound_by_telegram_user_id=VALUES(bound_by_telegram_user_id),bound_at=UTC_TIMESTAMP()");
-                        $q->execute([(int)$this->bot['tenant_id'],(int)$this->bot['id'],$chatId,(string)($m['chat']['title'] ?? ''),$userId]);
+                        $this->bindGroup($chatId, (string) ($m['chat']['title'] ?? ''), $userId);
                         $this->send($chatId,'群组绑定成功，可以开始使用红包功能。');
                     }
                 }
@@ -214,6 +213,65 @@ final class TelegramBot {
         }
     }
 
+
+    private function bindGroup(string $chatId, string $title, string $userId): void {
+        $ownsTransaction = !$this->db->inTransaction();
+        $savepoint = !$ownsTransaction;
+        if ($savepoint) {
+            $this->db->exec('SAVEPOINT telegram_bind_group');
+        } else {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $lock = $this->lockClause();
+            $tenantQuery = $this->db->prepare('SELECT status FROM tenants WHERE id=?'.$lock);
+            $tenantQuery->execute([(int) $this->bot['tenant_id']]);
+            $tenant = $tenantQuery->fetch();
+            if (!$tenant || $tenant['status'] !== 'active') {
+                throw new RuntimeException('租户已暂停，不能绑定新群组。');
+            }
+
+            $groupQuery = $this->db->prepare('SELECT id,status FROM telegram_groups WHERE tenant_id=? AND chat_id=?'.$lock);
+            $groupQuery->execute([(int) $this->bot['tenant_id'], $chatId]);
+            $existing = $groupQuery->fetch();
+            if (!$existing || $existing['status'] !== 'active') {
+                $quotaQuery = $this->db->prepare('SELECT max_groups FROM tenant_quotas WHERE tenant_id=?');
+                $quotaQuery->execute([(int) $this->bot['tenant_id']]);
+                $maximum = $quotaQuery->fetchColumn();
+                if ($maximum !== false && $maximum !== null) {
+                    $countQuery = $this->db->prepare("SELECT COUNT(*) FROM telegram_groups WHERE tenant_id=? AND status='active'");
+                    $countQuery->execute([(int) $this->bot['tenant_id']]);
+                    if ((int) $countQuery->fetchColumn() >= (int) $maximum) {
+                        throw new RuntimeException('租户群组数量已达到配额上限（'.$maximum.'）。');
+                    }
+                }
+            }
+
+            $now = $this->nowExpression();
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $sql = "INSERT INTO telegram_groups (tenant_id,bot_id,chat_id,title,status,bound_by_telegram_user_id,bound_at) VALUES (?,?,?,?,'active',?,{$now}) ON CONFLICT(tenant_id,chat_id) DO UPDATE SET bot_id=excluded.bot_id,title=excluded.title,status='active',bound_by_telegram_user_id=excluded.bound_by_telegram_user_id,bound_at=excluded.bound_at";
+            } else {
+                $sql = "INSERT INTO telegram_groups (tenant_id,bot_id,chat_id,title,status,bound_by_telegram_user_id,bound_at) VALUES (?,?,?,?,'active',?,{$now}) ON DUPLICATE KEY UPDATE bot_id=VALUES(bot_id),title=VALUES(title),status='active',bound_by_telegram_user_id=VALUES(bound_by_telegram_user_id),bound_at={$now}";
+            }
+            $insert = $this->db->prepare($sql);
+            $insert->execute([(int) $this->bot['tenant_id'], (int) $this->bot['id'], $chatId, $title, $userId]);
+
+            if ($savepoint) {
+                $this->db->exec('RELEASE SAVEPOINT telegram_bind_group');
+            } elseif ($ownsTransaction) {
+                $this->db->commit();
+            }
+        } catch (\\Throwable $exception) {
+            if ($savepoint) {
+                $this->db->exec('ROLLBACK TO SAVEPOINT telegram_bind_group');
+                $this->db->exec('RELEASE SAVEPOINT telegram_bind_group');
+            } elseif ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $exception;
+        }
+    }
 
     private function rememberGroupMember(string $chatId, array $from, int $updateId): void {
         $userId=(string)($from['id'] ?? '');
