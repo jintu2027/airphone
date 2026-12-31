@@ -163,10 +163,10 @@ Schedule it daily:
 15 2 * * * cd /opt/airphone && /bin/bash deploy/backup-mysql.sh >> /var/log/airphone-backup.log 2>&1
 ```
 
-The script creates a local compressed dump only. Encrypt it and copy it to independent off-server storage. Offsite retention and point-in-time recovery are not automated yet.
+The script writes the dump to a temporary file and publishes the final `.sql.gz` archive only after the dump command succeeds, the file is non-empty and `gzip -t` verifies the archive. The filename includes a process suffix to avoid same-second collisions. The archive remains local only: encrypt it and copy it to independent off-server storage. Offsite retention and point-in-time recovery are not automated yet.
 - A guarded restore helper is available at `deploy/restore-mysql.sh`. First stop every application writer (Pilot API, Outbox worker, Laravel API and scheduler), verify the selected backup and ensure a maintenance window. Then run:
   ```bash
-  RESTORE_CONFIRM=YES RESTORE_WRITES_QUIESCED=YES bash deploy/restore-mysql.sh backups/airphone-mysql-YYYYMMDDTHHMMSSZ.sql.gz
+  RESTORE_CONFIRM=YES RESTORE_WRITES_QUIESCED=YES bash deploy/restore-mysql.sh backups/airphone-mysql-YYYYMMDDTHHMMSSZ-PID.sql.gz
   ```
   The helper checks gzip integrity and creates a pre-restore safety backup before importing. It does not start application services or run migrations automatically. Keep writers stopped until schema/version checks and read-only ledger reconciliation pass. The restore procedure has not yet been exercised against a production server; complete a staging restore drill before relying on it.
 

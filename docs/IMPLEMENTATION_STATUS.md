@@ -59,13 +59,13 @@ Last updated: 2026-12-31
 - [ ] Live Stripe test account/webhook acceptance, payment refunds/disputes and external settlement reconciliation
 - [x] Reconciliation discrepancy repair requests with evidence reference, two-person approval, non-negative balance checks and ledger-backed adjustments (see ADJUSTMENT_AUDIT.md)
 - [x] Admin ledger-adjustment dual control and hash-chain tamper detection; [ ] immutable/offsite-anchored audit retention and payment refund/dispute workflow
-- [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
+- [x] Outbox unknown/failed reconciliation UI, tenant-scoped safe manual resend and audited retry records
 - [x] Telegram slash-command rate limit: default 10 per minute per Bot/chat/user, atomic persistent counter and SQLite/MySQL support (see TELEGRAM_ABUSE_CONTROLS.md); callback claims are deliberately excluded to preserve claim fairness
 - [ ] Callback-query flood monitoring and edge-level request/connection limits
 - [x] MySQL 8.4 feature/integration suite plus independent multi-process acceptance (current test counts are reported by CI)
 - [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
 - [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
-- [ ] Encrypted offsite backups, restore test, retention policy and point-in-time recovery
+- [x] Local MySQL backup publishes atomically only after successful dump and gzip integrity verification; CI tests partial-failure cleanup\n- [ ] Encrypted offsite backups, staging restore drill, retention policy and point-in-time recovery
 - [ ] Security review, secrets rotation, production deployment/rollback and live Telegram acceptance
 - [ ] Public frontend/API routing, secure session configuration and production monitoring
 
