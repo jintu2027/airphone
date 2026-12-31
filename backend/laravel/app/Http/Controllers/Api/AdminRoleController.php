@@ -79,6 +79,14 @@ final class AdminRoleController extends Controller
                 'updated_at' => now(),
             ]);
             $this->syncPermissions($roleId, $permissionIds);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId,
+                (int) $request->user()->id,
+                'role.created',
+                'admin_role',
+                (string) $roleId,
+                ['code' => $code, 'name' => $name, 'permission_codes' => $request->input('permission_codes')],
+            );
 
             return $roleId;
         });
@@ -107,13 +115,26 @@ final class AdminRoleController extends Controller
             return response()->json(['message' => '包含无效的权限代码。'], 422);
         }
 
-        DB::transaction(function () use ($roleId, $request, $permissionIds): void {
+        DB::transaction(function () use ($roleId, $tenantId, $role, $request, $permissionIds): void {
+            $beforePermissions = DB::table('admin_role_permissions')
+                ->join('admin_permissions', 'admin_permissions.id', '=', 'admin_role_permissions.permission_id')
+                ->where('admin_role_permissions.role_id', $roleId)
+                ->pluck('admin_permissions.code')
+                ->all();
             DB::table('admin_roles')->where('id', $roleId)->update([
                 'name' => trim((string) $request->input('name')),
                 'description' => $request->input('description'),
                 'updated_at' => now(),
             ]);
             $this->syncPermissions($roleId, $permissionIds);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId,
+                (int) $request->user()->id,
+                'role.updated',
+                'admin_role',
+                (string) $roleId,
+                ['previous_name' => $role->name, 'new_name' => trim((string) $request->input('name')), 'before_permissions' => $beforePermissions, 'after_permissions' => $request->input('permission_codes')],
+            );
         });
 
         return response()->json(['message' => '自定义角色已更新。']);
@@ -136,6 +157,14 @@ final class AdminRoleController extends Controller
             }
 
             DB::table('admin_roles')->where('id', $roleId)->delete();
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId,
+                (int) request()->user()->id,
+                'role.deleted',
+                'admin_role',
+                (string) $roleId,
+                ['code' => $role->code, 'name' => $role->name],
+            );
 
             return true;
         });
