@@ -63,5 +63,14 @@ class TelegramGroupManagementTest extends TestCase
             'id' => $groupId,
             'status' => 'disabled',
         ]);
+
+        DB::table('telegram_groups')->where('id', $groupId)->update(['bot_member_status' => 'kicked']);
+        $this->patchJson('/api/admin/groups/'.$groupId.'/status', ['status' => 'active'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Bot 已离开或被移出此群，请先在 Telegram 中重新添加 Bot。');
+        $this->assertDatabaseHas('telegram_groups', [
+            'id' => $groupId,
+            'status' => 'disabled',
+        ]);
     }
 }
