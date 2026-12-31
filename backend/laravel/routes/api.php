@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminAuthController;
+use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TenantController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,4 +29,7 @@ Route::prefix('admin/auth')->group(function (): void {
 Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/tenants', [TenantController::class, 'index'])->middleware('permission:tenants.view');
     Route::post('/tenants', [TenantController::class, 'store'])->middleware('super-admin');
+    Route::get('/bots', [TelegramBotController::class, 'index'])->middleware('permission:bots.view');
+    Route::post('/bots', [TelegramBotController::class, 'store'])->middleware('permission:bots.manage');
+    Route::post('/bots/{botId}/disable', [TelegramBotController::class, 'disable'])->middleware('permission:bots.manage');
 });
