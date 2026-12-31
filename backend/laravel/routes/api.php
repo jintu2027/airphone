@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\AdminAuthController;
+use App\Http\Controllers\Api\AdminUserController;
+use App\Http\Controllers\Api\AdminRoleController;
 use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TelegramGroupController;
 use App\Http\Controllers\Api\TenantController;
@@ -36,6 +38,15 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/bots', [TelegramBotController::class, 'index'])->middleware('permission:bots.view');
     Route::post('/bots', [TelegramBotController::class, 'store'])->middleware('permission:bots.manage');
     Route::post('/bots/{botId}/disable', [TelegramBotController::class, 'disable'])->middleware('permission:bots.manage');
+    Route::get('/admins', [AdminUserController::class, 'index'])->middleware('permission:admins.manage');
+    Route::post('/admins', [AdminUserController::class, 'store'])->middleware('permission:admins.manage');
+    Route::patch('/admins/{adminId}/status', [AdminUserController::class, 'updateStatus'])->middleware('permission:admins.manage');
+    Route::put('/admins/{adminId}/roles', [AdminUserController::class, 'syncRoles'])->middleware('permission:admins.manage');
+    Route::get('/roles', [AdminRoleController::class, 'index'])->middleware('permission:admins.manage');
+    Route::get('/permissions', [AdminRoleController::class, 'permissions'])->middleware('permission:admins.manage');
+    Route::post('/roles', [AdminRoleController::class, 'store'])->middleware('permission:admins.manage');
+    Route::put('/roles/{roleId}', [AdminRoleController::class, 'update'])->middleware('permission:admins.manage');
+    Route::delete('/roles/{roleId}', [AdminRoleController::class, 'destroy'])->middleware('permission:admins.manage');
     Route::get('/groups', [TelegramGroupController::class, 'index'])->middleware('permission:groups.view');
     Route::patch('/groups/{groupId}/status', [TelegramGroupController::class, 'updateStatus'])->middleware('permission:groups.manage');
 });
