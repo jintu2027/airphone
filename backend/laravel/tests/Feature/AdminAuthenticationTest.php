@@ -144,6 +144,51 @@ class AdminAuthenticationTest extends TestCase
             ->assertJsonStructure(['secret', 'otpauth_uri']);
     }
 
+    public function test_disabled_admin_is_rejected_even_if_a_stale_token_still_exists(): void
+    {
+        $user = AdminUser::query()->create([
+            'name' => 'Disabled Admin',
+            'email' => 'disabled-admin@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+            'mfa_enabled' => false,
+        ]);
+        $token = $user->createToken('stale-session')->plainTextToken;
+
+        $user->forceFill(['is_active' => false])->save();
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/admin/auth/me')
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Admin account is disabled.');
+    }
+
+    public function test_tenant_admin_without_a_granted_role_fails_closed(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'No Permission Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $user = AdminUser::query()->create([
+            'name' => 'Unassigned Admin',
+            'email' => 'unassigned-admin@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'tenant_id' => $tenant->id,
+            'is_super_admin' => false,
+            'is_active' => true,
+            'mfa_enabled' => false,
+        ]);
+        $token = $user->createToken('no-permission')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/admin/groups')
+            ->assertForbidden()
+            ->assertJsonPath('message', '没有执行此操作的权限。');
+    }
+
     public function test_tenant_admin_cannot_access_a_different_tenant_scope(): void
     {
         $tenant = Tenant::query()->create([
