@@ -29,7 +29,7 @@ docker compose ps
 docker compose logs -f --tail=100 api caddy mysql
 ```
 
-On first boot MySQL creates the schema from backend/database/schema.sql. The SQL init script runs only when the MySQL data volume is empty. For an existing deployment, apply migrations in order. If upgrading from the earlier pilot, apply `002_telegram_groups.sql` if group binding is not present, then apply `003_webhook_idempotency.sql` once with a database administrator before deploying this version. The 003 migration adds Telegram update processing states and a unique idempotency key for packet creation. Take and verify a database backup first; do not rerun ALTER migrations. Back up data before changing schema or recreating volumes. Never run `docker compose down -v` on a server with real data.
+On first boot MySQL creates the schema from backend/database/schema.sql. The SQL init script runs only when the MySQL data volume is empty. For an existing deployment, apply migrations in order. If upgrading from the earlier pilot, apply `002_telegram_groups.sql` if group binding is not present, then apply `003_webhook_idempotency.sql` and `004_packet_expiry.sql` once each with a database administrator before deploying this version. The 003 migration adds Telegram update processing states and a unique idempotency key for packet creation. Take and verify a database backup first; do not rerun ALTER migrations. Back up data before changing schema or recreating volumes. Never run `docker compose down -v` on a server with real data.
 
 Caddy automatically obtains and renews HTTPS certificates. The DNS record must already resolve to the server and ports 80/443 must be reachable.
 
@@ -63,7 +63,7 @@ docker compose logs --tail=100 api
 
 Add the bot to your target group, promote it to administrator, and grant it permission to read commands and send messages. Telegram only guarantees getChatMember results for other users when the bot is an administrator. A group owner or administrator runs `/bind` in that group. Then use `/balance` and `/redpacket 10 5`. Users claim through the inline button. The sender cannot claim their own packet; each Telegram user can claim once per packet.
 
-## 7. Backups and operations
+## 7. Packet expiry worker\n\nNew packets expire after 24 hours by default. The claim path checks the expiry timestamp, and the worker refunds the unclaimed frozen U to the sender through the ledger. Run the worker every minute (it is safe to run more than one instance because rows are locked with `SKIP LOCKED`):\n\n```cron\n* * * * * cd /opt/airphone && docker compose exec -T api php /var/www/html/bin/expire_packets.php >> /var/log/airphone-expiry.log 2>&1\n```\n\nFor existing installations, run migration `004_packet_expiry.sql` once; it gives existing packets a one-day expiry based on their creation time.\n\n## 8. Backups and operations
 
 Run a local compressed MySQL backup:
 
