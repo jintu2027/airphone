@@ -29,7 +29,7 @@ class AdminAuthenticationTest extends TestCase
             'password' => 'a-very-long-test-password',
         ])->assertOk()->assertJsonPath('user.is_super_admin', true)->assertJsonMissingPath('access_token');
 
-        $cookie = $login->getCookie('airphone_admin_auth');
+        $cookie = $login->getCookie('airphone_admin_auth', false);
         $this->assertNotNull($cookie);
         $this->assertTrue($cookie->isHttpOnly());
         $this->assertSame('/api', $cookie->getPath());
