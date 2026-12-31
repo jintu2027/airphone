@@ -21,7 +21,7 @@
 
 `backend/laravel` 已加入 Laravel 12 应用，并通过 Laravel Service Container 将既有 `Airphone\\RedPacketService` 绑定到 Laravel 当前 PDO 句柄。已加入：
 
-- Sanctum Bearer Token 管理员登录、登出、个人资料，令牌有效期 8 小时
+- Sanctum 管理员登录、登出、个人资料；会话令牌加密后仅通过 HttpOnly Cookie 传输，令牌有效期 8 小时，不向 JavaScript 暴露
 - 登录与 MFA 验证限流
 - TOTP MFA 密钥设置、启用、停用、一次性恢复码
 - MFA challenge 5 分钟过期、最多 5 次尝试、恢复码单次使用
@@ -38,14 +38,14 @@ Laravel API 当前仍是内部预览服务；必须先完成最新 CI、数据�
 `frontend` 使用 Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router，包含：
 
 - 管理员登录和 MFA 二次验证页面
-- 登录态路由保护、Bearer Token 和租户上下文请求头
+- 登录态路由保护、HttpOnly Cookie 凭据和租户上下文请求头
 - 平台总览与 API 健康状态
 - 已连接真实 API 的租户列表/创建页面
 - MFA 设置、确认、停用和恢复码展示页面
 - Telegram Bot 管理页面和真实 Bot provisioning API 已接入（Laravel Webhook 开关仍默认关闭）
 - 群组启停、成员加入/离开/管理员状态、Bot 群内状态、成员搜索和钱包余额只读展示
 - SaaS 余额不足用量补扣费操作
-- 平台超级管理员只读账务对账和运行异常检查页面
+- 平台超级管理员只读账务对账和运行异常检查页面（覆盖群内 U、SaaS 余额、充值订单/流水异常及运行队列告警）
 - 管理员管理、角色与权限矩阵页面
 - SaaS 服务余额、用量、账本、充值订单、套餐与费率页面
 
