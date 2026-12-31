@@ -105,7 +105,8 @@ final class RedPacketService {
         }
     }
     public function claim(int $tenantId, int $packetId, string $chatId, string $claimerId): string {
-        $this->db->beginTransaction();
+        $unit = $this->beginUnit();
+        $transactionActive = true;
         $nowSql = $this->nowExpression();
         $lockClause = $this->lockClause();
         try {
@@ -115,11 +116,12 @@ final class RedPacketService {
             $q=$this->db->prepare('SELECT amount FROM red_packet_claims WHERE red_packet_id=? AND telegram_user_id=? LIMIT 1');
             $q->execute([$packetId,$claimerId]);
             $existingClaim=$q->fetch();
-            if ($existingClaim) { $this->db->commit(); return (string)$existingClaim['amount']; }
+            if ($existingClaim) { $this->commitUnit($unit); $transactionActive = false; return (string)$existingClaim['amount']; }
             if ($p['status']!=='active' || (int)$p['remaining_count']<1) throw new RuntimeException('红包已结束');
             if ((int)$p['is_expired'] === 1) {
                 $this->refundPacket($p,'expired');
-                $this->db->commit();
+                $this->commitUnit($unit);
+                $transactionActive = false;
                 throw new RuntimeException('红包已过期，未领取金额已退回');
             }
             if ($p['owner_telegram_user_id']===$claimerId) throw new RuntimeException('不能领取自己发出的红包');
@@ -156,7 +158,8 @@ final class RedPacketService {
         } catch (\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
     }
     public function cancel(int $tenantId,int $packetId,string $chatId,string $requesterId): string {
-        $this->db->beginTransaction();
+        $unit = $this->beginUnit();
+        $transactionActive = true;
         $nowSql = $this->nowExpression();
         $lockClause = $this->lockClause();
         try {
@@ -179,7 +182,8 @@ final class RedPacketService {
 
     public function expireDue(int $limit = 100): int {
         $limit=max(1,min(500,$limit));
-        $this->db->beginTransaction();
+        $unit = $this->beginUnit();
+        $transactionActive = true;
         try {
             $nowSql = $this->nowExpression();
             $lockSql = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE SKIP LOCKED';
@@ -227,6 +231,34 @@ final class RedPacketService {
         $q=$this->db->prepare("INSERT INTO ledger_entries (tenant_id,wallet_id,entry_type,available_delta,frozen_delta,reference_type,reference_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?,{$nowSql})");
         $q->execute([$tenantId,$walletId,$type,$this->decimal($availableDelta),$this->decimal($frozenDelta),$refType,$refId,$key]);
     }
+    /** Start a transaction or a savepoint when Laravel already owns the connection transaction. */
+    private function beginUnit(): array {
+        if ($this->db->inTransaction()) {
+            $this->db->exec('SAVEPOINT red_packet_unit');
+            return ['owns' => false, 'savepoint' => true];
+        }
+        try {
+            $this->db->beginTransaction();
+            return ['owns' => true, 'savepoint' => false];
+        } catch (\\PDOException $exception) {
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') throw $exception;
+            $this->db->exec('SAVEPOINT red_packet_unit');
+            return ['owns' => false, 'savepoint' => true];
+        }
+    }
+    private function commitUnit(array $unit): void {
+        if ($unit['savepoint']) $this->db->exec('RELEASE SAVEPOINT red_packet_unit');
+        elseif ($unit['owns']) $this->db->commit();
+    }
+    private function rollbackUnit(array $unit): void {
+        if ($unit['savepoint']) {
+            $this->db->exec('ROLLBACK TO SAVEPOINT red_packet_unit');
+            $this->db->exec('RELEASE SAVEPOINT red_packet_unit');
+        } elseif ($unit['owns'] && $this->db->inTransaction()) {
+            $this->db->rollBack();
+        }
+    }
+
     private function nowExpression(): string {
         return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'?'CURRENT_TIMESTAMP':'UTC_TIMESTAMP()';
     }
