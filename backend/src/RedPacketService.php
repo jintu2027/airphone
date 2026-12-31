@@ -58,7 +58,9 @@ final class RedPacketService {
             $q->execute([$packetId,$claimerId]); if($q->fetch()) throw new RuntimeException('你已经领取过这个红包');
             $remaining=$this->units((string)$p['remaining_amount']);
             $left=(int)$p['remaining_count'];
-            $maxAllowed = $remaining - ($left - 1);\n            $randomMax = min($maxAllowed, max(1, intdiv($remaining, $left) * 2));\n            $amount = $left === 1 ? $remaining : random_int(1, $randomMax);
+            $maxAllowed = $remaining - ($left - 1);
+            $randomMax = min($maxAllowed, max(1, intdiv($remaining, $left) * 2));
+            $amount = $left === 1 ? $remaining : random_int(1, $randomMax);
             $owner=$this->wallet($tenantId,$chatId,(string)$p['owner_telegram_user_id'],true);
             $claimer=$this->wallet($tenantId,$chatId,$claimerId,true);
             $q=$this->db->prepare('INSERT INTO red_packet_claims (red_packet_id,tenant_id,telegram_user_id,amount,claimed_at) VALUES (?,?,?,?,UTC_TIMESTAMP())');
