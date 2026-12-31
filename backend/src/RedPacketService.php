@@ -116,7 +116,7 @@ final class RedPacketService {
             $finalStatus=(int)$packet['is_expired']===1 ? 'expired' : 'cancelled';
             $this->refundPacket($packet,$finalStatus);
             $this->db->commit();
-            return $refund;
+            return $finalStatus.':'.$refund;
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
