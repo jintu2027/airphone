@@ -2,7 +2,11 @@
   "name": "airphone/platform-api",
   "type": "project",
   "description": "Airphone multi-tenant Telegram red-packet SaaS API",
-  "keywords": ["laravel", "telegram", "saas"],
+  "keywords": [
+    "laravel",
+    "telegram",
+    "saas"
+  ],
   "license": "proprietary",
   "require": {
     "php": "^8.3",
@@ -18,7 +22,7 @@
   "autoload": {
     "psr-4": {
       "App\\": "app/",
-      "Airphone\\Domain\\": "../src/"
+      "Airphone\\": "../src/"
     }
   },
   "autoload-dev": {
