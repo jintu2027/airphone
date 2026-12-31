@@ -66,7 +66,7 @@ return new class extends Migration
         Schema::create('admin_user_roles', function (Blueprint $table): void {
             $table->foreignId('admin_user_id')->constrained('admin_users')->cascadeOnDelete();
             $table->foreignId('role_id')->constrained('admin_roles')->cascadeOnDelete();
-            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->cascadeOnDelete();
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->primary(['admin_user_id', 'role_id', 'tenant_id']);
             $table->index(['tenant_id', 'admin_user_id']);
         });
@@ -123,7 +123,7 @@ return new class extends Migration
 
         $allPermissionIds = DB::table('admin_permissions')->pluck('id')->all();
         $tenantAdminCodes = [
-            'dashboard.view', 'bots.view', 'bots.manage', 'groups.view',
+            'dashboard.view', 'tenants.view', 'bots.view', 'bots.manage', 'groups.view',
             'groups.manage', 'billing.view', 'red-packets.view',
             'red-packets.manage', 'audit.view', 'admins.manage',
         ];
