@@ -111,6 +111,43 @@ final class StripePaymentService
         return false;
     }
 
+    public function recordFailedWebhook(string $payload, Throwable $exception): void
+    {
+        $event = json_decode($payload, true);
+        if (!is_array($event)) {
+            return;
+        }
+
+        $eventId = (string) ($event['id'] ?? '');
+        $eventType = (string) ($event['type'] ?? '');
+        if ($eventId === '' || $eventType === '') {
+            return;
+        }
+
+        $payloadHash = hash('sha256', $payload);
+        $lastError = mb_substr($exception->getMessage(), 0, 2000);
+        DB::table('payment_webhook_events')->insertOrIgnore([
+            'provider' => 'stripe',
+            'provider_event_id' => $eventId,
+            'event_type' => $eventType,
+            'status' => 'failed',
+            'payload_hash' => $payloadHash,
+            'received_at' => now(),
+            'processed_at' => null,
+            'last_error' => $lastError,
+        ]);
+
+        DB::table('payment_webhook_events')
+            ->where('provider', 'stripe')
+            ->where('provider_event_id', $eventId)
+            ->where('payload_hash', $payloadHash)
+            ->where('status', '<>', 'processed')
+            ->update([
+                'status' => 'failed',
+                'last_error' => $lastError,
+            ]);
+    }
+
     public function processWebhook(string $payload): void
     {
         $event = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
