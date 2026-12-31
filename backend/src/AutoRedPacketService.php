@@ -35,6 +35,7 @@ final class AutoRedPacketService
 
         $this->beginUnit();
         try {
+            $this->assertTenantActive($tenantId);
             $lock = $this->lockClause();
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lock);
             $q->execute([$tenantId, $chatId, $userId]);
@@ -101,6 +102,7 @@ final class AutoRedPacketService
 
         $this->beginUnit();
         try {
+            $this->assertTenantActive($tenantId);
             $lock = $this->lockClause();
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lock);
             $q->execute([$tenantId,$chatId,$userId]);
@@ -134,6 +136,7 @@ final class AutoRedPacketService
     {
         $this->beginUnit();
         try {
+            $this->assertTenantActive($tenantId);
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_schedules WHERE id=? AND tenant_id=?'.$this->lockClause());
             $q->execute([$scheduleId,$tenantId]);
             $schedule = $q->fetch();
@@ -160,7 +163,7 @@ final class AutoRedPacketService
     {
         $limit = max(1, min(200, $limit));
         $now = $this->nowExpression();
-        $q = $this->db->query("SELECT id FROM auto_red_packet_schedules WHERE status='active' AND next_run_at<={$now} ORDER BY next_run_at,id LIMIT {$limit}");
+        $q = $this->db->query("SELECT schedules.id FROM auto_red_packet_schedules AS schedules INNER JOIN tenants ON tenants.id=schedules.tenant_id WHERE schedules.status='active' AND tenants.status='active' AND schedules.next_run_at<={$now} ORDER BY schedules.next_run_at,schedules.id LIMIT {$limit}");
         $ids = $q->fetchAll(PDO::FETCH_COLUMN);
         $completed = 0;
         foreach ($ids as $id) {
@@ -182,6 +185,16 @@ final class AutoRedPacketService
             $q->execute([$scheduleId]);
             $schedule = $q->fetch();
             if (!$schedule || $schedule['status'] !== 'active') {
+                $this->commitUnit();
+                return false;
+            }
+
+            // Hold the tenant row while dispatching so suspension and automatic
+            // packet creation have a deterministic transaction boundary.
+            $tenantQuery = $this->db->prepare('SELECT status FROM tenants WHERE id=?'.$this->lockClause());
+            $tenantQuery->execute([(int) $schedule['tenant_id']]);
+            $tenant = $tenantQuery->fetch();
+            if (!$tenant || $tenant['status'] !== 'active') {
                 $this->commitUnit();
                 return false;
             }
@@ -319,6 +332,16 @@ final class AutoRedPacketService
         } catch (Throwable $failureException) {
             if ($this->unitUsesSavepoint || $this->db->inTransaction()) $this->rollbackUnit();
             throw $failureException;
+        }
+    }
+
+    private function assertTenantActive(int $tenantId): void
+    {
+        $query = $this->db->prepare('SELECT status FROM tenants WHERE id=?'.$this->lockClause());
+        $query->execute([$tenantId]);
+        $tenant = $query->fetch();
+        if (!$tenant || $tenant['status'] !== 'active') {
+            throw new RuntimeException('租户已暂停或不存在，不能创建或恢复自动红包计划。');
         }
     }
 
