@@ -191,7 +191,7 @@ class AutoRedPacketTest extends TestCase
         try {
             $service->create($tenantId, $chatId, $userId, '3.0000', 2, 'packet:create:stable-1');
             $this->fail('A red-packet idempotency key must not be reused with a different amount.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('幂等键已被不同的创建参数使用', $exception->getMessage());
         }
 
