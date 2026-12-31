@@ -54,11 +54,11 @@ Last updated: 2026-12-31
 
 - [ ] Production-grade HttpOnly cookie/session auth or equivalent XSS-resistant token handling
 - [ ] Enforce mandatory MFA enrollment for all privileged accounts
-- [ ] Tenant suspension/restore, quotas, audit trail and admin activity history
+- [ ] Tenant suspension/restore and quotas; ledger-adjustment audit events are implemented, but a full admin activity history is still required
 - [ ] Telegram moderation actions (ban/restrict/promote) and full existing-member roster backfill
 - [ ] Live Stripe test account/webhook acceptance, payment refunds/disputes and external settlement reconciliation
-- [ ] Reconciliation discrepancy workflow with immutable evidence and approved ledger-backed repair (current report is read-only)
-- [ ] Admin adjustment/refund dual control and immutable audit records
+- [x] Reconciliation discrepancy repair requests with evidence reference, two-person approval, non-negative balance checks and ledger-backed adjustments (see ADJUSTMENT_AUDIT.md)
+- [x] Admin ledger-adjustment dual control and hash-chain tamper detection; [ ] immutable/offsite-anchored audit retention and payment refund/dispute workflow
 - [ ] Outbox unknown/failed reconciliation UI and safe manual resend workflow
 - [ ] Rate limits and abuse controls for Telegram user commands and callbacks
 - [x] MySQL 8.4 integration test suite (32 tests, 178 assertions)
@@ -80,6 +80,9 @@ Last updated: 2026-12-31
 - Never commit .env, Bot tokens, payment credentials or private keys.
 
 ## Verification status
+
+Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. The latest dual-control endpoint and MySQL tamper test are being validated in CI before concurrency work is marked complete.
+
 
 Full GitHub Actions run 52932362710 (https://github.com/jintu2027/airphone/actions/runs/52932362710) passed all six jobs on commit e620aa671a4699015a5d04cf82ed77167221ffb1: Pilot PHP syntax/unit tests, Laravel Composer validation and SQLite feature tests, Laravel production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration and Laravel feature tests against MySQL 8.4.
 
