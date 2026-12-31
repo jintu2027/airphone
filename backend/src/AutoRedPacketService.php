@@ -124,7 +124,7 @@ final class AutoRedPacketService
         }
     }
 
-    public function resume(int $tenantId, int $scheduleId): void
+    public function resume(int $tenantId, int $scheduleId, string $requesterId): void
     {
         $this->beginUnit();
         try {
@@ -132,6 +132,7 @@ final class AutoRedPacketService
             $q->execute([$scheduleId,$tenantId]);
             $schedule = $q->fetch();
             if (!$schedule || $schedule['status'] !== 'paused') throw new RuntimeException('只有暂停中的自动红包计划可以恢复。');
+            if ((string) $schedule['owner_telegram_user_id'] !== $requesterId) throw new RuntimeException('只有计划发起人可以恢复自动红包计划。');
 
             $q = $this->db->prepare('SELECT status FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?');
             $q->execute([$tenantId,$schedule['chat_id'],$schedule['owner_telegram_user_id']]);
