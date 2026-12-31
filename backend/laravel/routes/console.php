@@ -3,6 +3,7 @@
 use Airphone\AutoRedPacketService;
 use Airphone\RedPacketService;
 use App\Models\AdminUser;
+use App\Services\LedgerReconciliationService;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -86,3 +87,10 @@ Artisan::command('red-packets:auto-run {--limit=50}', function (): int {
 Schedule::command('red-packets:auto-run --limit=50')
     ->everyMinute()
     ->withoutOverlapping(2);
+
+Artisan::command('ledger:reconcile {--limit=1000}', function (): int {
+    $report = app(LedgerReconciliationService::class)->run((int) $this->option('limit'));
+    $this->line(json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+    return $report['status'] === 'clean' ? 0 : 2;
+})->purpose('Run read-only reconciliation for group U, SaaS ledgers and operational queues');
