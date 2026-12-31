@@ -52,7 +52,7 @@ jobs:
       - name: Run Laravel feature tests
         run: vendor/bin/phpunit
       - name: Build Laravel production image
-        run: docker build -f backend/laravel/Dockerfile -t airphone-laravel:ci .
+        run: docker build -f Dockerfile -t airphone-laravel:ci ../..
 
   frontend-build:
     runs-on: ubuntu-latest
