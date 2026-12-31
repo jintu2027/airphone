@@ -122,14 +122,27 @@ final class AdminRoleController extends Controller
     public function destroy(Request $request, int $roleId): JsonResponse
     {
         $tenantId = $this->tenantId($request);
-        $role = DB::table('admin_roles')->where('id', $roleId)->where('tenant_id', $tenantId)->where('is_system', false)->first();
-        abort_unless($role, 404, '自定义角色不存在或不可删除。');
+        $deleted = DB::transaction(function () use ($roleId, $tenantId): bool {
+            $role = DB::table('admin_roles')
+                ->where('id', $roleId)
+                ->where('tenant_id', $tenantId)
+                ->where('is_system', false)
+                ->lockForUpdate()
+                ->first();
+            abort_unless($role, 404, '自定义角色不存在或不可删除。');
 
-        if (DB::table('admin_user_roles')->where('role_id', $roleId)->exists()) {
+            if (DB::table('admin_user_roles')->where('role_id', $roleId)->lockForUpdate()->exists()) {
+                return false;
+            }
+
+            DB::table('admin_roles')->where('id', $roleId)->delete();
+
+            return true;
+        });
+
+        if (!$deleted) {
             return response()->json(['message' => '该角色仍分配给管理员，请先调整人员角色。'], 409);
         }
-
-        DB::table('admin_roles')->where('id', $roleId)->delete();
 
         return response()->json(['message' => '自定义角色已删除。']);
     }
