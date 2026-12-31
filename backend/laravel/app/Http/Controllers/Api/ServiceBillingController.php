@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\TenantServiceCreditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 final class ServiceBillingController extends Controller
 {
@@ -87,6 +89,31 @@ final class ServiceBillingController extends Controller
             ->paginate(25);
 
         return response()->json(['data' => $orders]);
+    }
+
+    public function retryUsage(Request $request, int $eventId, TenantServiceCreditService $credits): JsonResponse
+    {
+        $tenantId = $this->tenantId($request);
+
+        try {
+            $result = $credits->retryInsufficientUsage($tenantId, $eventId);
+        } catch (RuntimeException $exception) {
+            $status = $exception->getMessage() === 'Usage event does not exist.' ? 404 : 422;
+
+            return response()->json(['message' => $exception->getMessage()], $status);
+        }
+
+        if ($result['status'] !== 'charged') {
+            return response()->json([
+                'message' => '服务余额仍不足或账户不可用，本次未扣费。',
+                'data' => $result,
+            ], 409);
+        }
+
+        return response()->json([
+            'message' => '用量事件已成功补扣费。',
+            'data' => $result,
+        ]);
     }
 
     private function tenantId(Request $request): int
