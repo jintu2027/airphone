@@ -160,6 +160,7 @@ class StripeTopupTest extends TestCase
         $orderId = DB::table('payment_orders')->insertGetId([
             'tenant_id' => $tenantId,
             'order_number' => 'order-reconciliation-failure',
+            'idempotency_key' => 'test-order-reconciliation-failure',
             'amount' => '15.0000',
             'currency' => 'USD',
             'provider' => 'stripe',
