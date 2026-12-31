@@ -11,6 +11,7 @@ const menu = [
   { path: '/dashboard', label: '总览', icon: 'DataLine' },
   { path: '/tenants', label: '租户管理', icon: 'OfficeBuilding' },
   { path: '/bots', label: 'Telegram Bot', icon: 'ChatDotRound' },
+  { path: '/security', label: '账户安全', icon: 'Lock' },
 ]
 
 onMounted(async () => {
@@ -44,7 +45,8 @@ async function logout(): Promise<void> {
           <el-icon>
             <DataLine v-if="item.icon === 'DataLine'" />
             <OfficeBuilding v-else-if="item.icon === 'OfficeBuilding'" />
-            <ChatDotRound v-else />
+            <ChatDotRound v-else-if="item.icon === 'ChatDotRound'" />
+            <Lock v-else />
           </el-icon>
           <template #title>{{ item.label }}</template>
         </el-menu-item>
