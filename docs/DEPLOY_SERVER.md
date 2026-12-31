@@ -71,7 +71,7 @@ docker compose --profile laravel up -d laravel-api
 docker compose logs -f laravel-api
 ```
 
-The preview has internal `/up` and `/api/health` endpoints. It does not replace the Pilot API.
+The preview has internal `/up` and `/api/health` endpoints. Its Bot provisioning API is deliberately disabled by default (`TELEGRAM_WEBHOOKS_ENABLED=false`) so it cannot register webhook URLs that still route to the Pilot service. The Caddyfile reserves `/api/telegram/webhook/*` for Laravel and sends all other traffic to Pilot. Only enable the flag after starting the Laravel profile, applying migrations, verifying the Laravel health endpoint and confirming Caddy can reach `laravel-api`; then restart Caddy and Laravel. The admin API/UI remains a preview and is not publicly routed.
 
 ### Apply the administrator/RBAC migrations
 
@@ -81,7 +81,7 @@ Take and verify a MySQL backup first. Confirm the Pilot `tenants` table exists, 
 docker compose --profile laravel exec laravel-api php artisan migrate --force
 ```
 
-The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens and MFA challenge storage. The migration reuses the existing Pilot `tenants` table; it does not recreate or alter it. Do not run `migrate:fresh` against the shared Pilot database.
+The migrations add `admin_users`, RBAC roles/permissions, Sanctum personal access tokens, MFA challenges, Telegram groups, wallets, red packets, claims, ledger entries, Telegram update state and Outbox tables. Existing Pilot tables are detected and reused; the migration reuses the existing `tenants` and `telegram_bots` tables without recreating them. It does not migrate existing records or alter legacy columns. Do not run `migrate:fresh` against the shared Pilot database.
 
 ### Create the first platform administrator
 
