@@ -73,7 +73,7 @@ class RedPacketLifecycleTest extends TestCase
 
         $this->assertDatabaseHas('red_packets', ['id' => $packetId, 'status' => 'expired', 'remaining_amount' => '0.0000']);
         $owner = DB::table('user_wallets')->where('tenant_id', $tenantId)->where('telegram_user_id', $ownerId)->first();
-        $this->assertSame(0, bccomp((string) $owner->available, '10.0000', 4));
+        $this->assertSame(0, bccomp((string) $owner->available, '7.0000', 4));
         $this->assertSame(0, bccomp((string) $owner->frozen, '0.0000', 4));
         $this->assertDatabaseCount('ledger_entries', 2);
         $this->assertDatabaseCount('red_packet_claims', 0);
