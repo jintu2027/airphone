@@ -36,7 +36,7 @@ final class TelegramWebhookController extends Controller
         }
 
         try {
-            (new TelegramBot($pdo, $bot, $redPackets))->handle($payload);
+            (new TelegramBot($pdo, $bot, $redPackets, (int) config('telegram.commands_per_minute', 10)))->handle($payload);
 
             // Usage accounting is deliberately best-effort: a billing outage or
             // insufficient service balance must never block packet claims/refunds.
