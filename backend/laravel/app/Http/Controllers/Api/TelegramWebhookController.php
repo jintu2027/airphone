@@ -12,7 +12,7 @@ use Throwable;
 
 final class TelegramWebhookController extends Controller
 {
-    public function __invoke(Request $request, string $pathSecret): JsonResponse
+    public function __invoke(Request $request, string $pathSecret, RedPacketService $redPackets): JsonResponse
     {
         $payload = $request->json()->all();
         if (!is_array($payload) || !isset($payload['update_id'])) {
@@ -34,7 +34,7 @@ final class TelegramWebhookController extends Controller
         }
 
         try {
-            (new TelegramBot($pdo, $bot))->handle($payload);
+            (new TelegramBot($pdo, $bot, $redPackets))->handle($payload);
         } catch (Throwable $exception) {
             report($exception);
 
