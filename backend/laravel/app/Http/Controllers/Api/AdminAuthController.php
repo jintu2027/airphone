@@ -263,6 +263,12 @@ class AdminAuthController extends Controller
             'tenant_id' => $user->tenant_id,
             'is_super_admin' => $user->is_super_admin,
             'mfa_enabled' => $user->mfa_enabled,
+            'permissions' => $user->is_super_admin ? ['*'] : DB::table('admin_user_roles')
+                ->join('admin_role_permissions', 'admin_role_permissions.role_id', '=', 'admin_user_roles.role_id')
+                ->join('admin_permissions', 'admin_permissions.id', '=', 'admin_role_permissions.permission_id')
+                ->where('admin_user_roles.admin_user_id', $user->id)
+                ->where('admin_user_roles.tenant_id', $user->tenant_id)
+                ->pluck('admin_permissions.code')->all(),
         ];
     }
 }
