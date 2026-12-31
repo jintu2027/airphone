@@ -17,7 +17,7 @@ final class TelegramGroupController extends Controller
             ->groupBy('tenant_id', 'chat_id');
 
         $memberCounts = DB::table('telegram_group_members')
-            ->select('group_id', DB::raw('COUNT(*) AS observed_members'))
+            ->select('group_id', DB::raw('COUNT(*) AS observed_members'), DB::raw('SUM(CASE WHEN is_member = 1 THEN 1 ELSE 0 END) AS active_members'))
             ->groupBy('group_id');
 
         $query = DB::table('telegram_groups as groups')
@@ -36,11 +36,14 @@ final class TelegramGroupController extends Controller
                 'groups.chat_id',
                 'groups.title',
                 'groups.status',
+                'groups.bot_member_status',
+                'groups.bot_status_updated_at',
                 'groups.bound_at',
                 'bots.bot_username',
             ])
             ->selectRaw('COALESCE(wallet_counts.wallet_users, 0) AS wallet_users')
             ->selectRaw('COALESCE(member_counts.observed_members, 0) AS observed_members')
+            ->selectRaw('COALESCE(member_counts.active_members, 0) AS active_members')
             ->orderByDesc('groups.bound_at');
 
         if (!$request->user()->is_super_admin) {
