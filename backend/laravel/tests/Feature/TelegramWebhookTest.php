@@ -82,6 +82,31 @@ class TelegramWebhookTest extends TestCase
             'idempotency_key' => 'telegram-update:'.$botId.':987654',
             'status' => 'unpriced',
         ]);
+
+        // Telegram may redeliver the same update after a network timeout.
+        // The webhook must acknowledge it without repeating business effects
+        // or creating another billable usage event.
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $headerSecret)
+            ->postJson('/api/telegram/webhook/'.$pathSecret, [
+                'update_id' => 987654,
+                'message' => [
+                    'chat' => ['id' => -1001234567890, 'type' => 'private'],
+                    'from' => ['id' => 123456789],
+                    'text' => '/start',
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseCount('telegram_updates', 1);
+        $this->assertDatabaseCount('service_usage_events', 1);
+        $this->assertDatabaseCount('telegram_outbox', 1);
+        $this->assertDatabaseHas('telegram_updates', [
+            'bot_id' => $botId,
+            'update_id' => 987654,
+            'status' => 'processed',
+            'attempts' => 1,
+        ]);
     }
 
     public function test_webhook_rejects_an_invalid_secret_header(): void
