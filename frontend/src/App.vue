@@ -1,19 +1,38 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from './stores/auth'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const collapsed = ref(false)
 const menu = [
   { path: '/dashboard', label: '总览', icon: 'DataLine' },
   { path: '/tenants', label: '租户管理', icon: 'OfficeBuilding' },
   { path: '/bots', label: 'Telegram Bot', icon: 'ChatDotRound' },
 ]
+
+onMounted(async () => {
+  if (auth.isAuthenticated && !auth.user) {
+    try {
+      await auth.loadUser()
+    } catch {
+      auth.clearSession()
+      await router.replace('/login')
+    }
+  }
+})
+
+async function logout(): Promise<void> {
+  await auth.logout()
+  await router.replace('/login')
+}
 </script>
 
 <template>
-  <el-container class="app-shell">
+  <router-view v-if="route.path === '/login'" />
+  <el-container v-else class="app-shell">
     <el-aside :width="collapsed ? '76px' : '236px'" class="sidebar">
       <div class="brand">
         <div class="brand-mark">A</div>
@@ -39,12 +58,14 @@ const menu = [
       <el-header class="topbar">
         <div class="topbar-left">
           <el-button text circle @click="collapsed = !collapsed">
-            <el-icon><Fold v-if="!collapsed" /><Expand v-else /></el-icon>
+            <el-icon><DataLine v-if="collapsed" /><Fold v-else /></el-icon>
           </el-button>
           <span class="breadcrumb">平台控制台 <span>/</span> {{ menu.find(x => x.path === route.path)?.label || '页面' }}</span>
         </div>
         <div class="topbar-right">
           <el-tag type="warning" effect="plain">Preview</el-tag>
+          <span class="user-label">{{ auth.user?.name || auth.user?.email || '管理员' }}</span>
+          <el-button text @click="logout">退出</el-button>
           <el-avatar :size="30">A</el-avatar>
         </div>
       </el-header>
