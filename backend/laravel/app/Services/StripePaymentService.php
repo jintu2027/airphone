@@ -242,6 +242,10 @@ final class StripePaymentService
                             'updated_at' => now(),
                         ]);
                 }
+            } elseif (in_array($eventType, ['charge.refunded', 'refund.created', 'refund.updated'], true)) {
+                // Never silently mark a refund as reconciled: an automatic wallet debit
+                // needs a separate refund ledger policy and must handle already-spent credits.
+                throw new RuntimeException('Stripe refund event requires manual financial reconciliation; automatic wallet reversal is not enabled.');
             }
 
             DB::table('payment_webhook_events')->where('id', $eventRow->id)->update([
