@@ -181,6 +181,10 @@ final class AutoRedPacketService
 
             $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $scheduledAt = (string) $schedule['next_run_at'];
+            if (new DateTimeImmutable($scheduledAt, new DateTimeZone('UTC')) > $nowUtc) {
+                $this->db->commit();
+                return false;
+            }
             $expiresAt = new DateTimeImmutable((string) $schedule['expires_at'], new DateTimeZone('UTC'));
             if ($expiresAt <= $nowUtc) {
                 $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='completed',updated_at=".$this->nowExpression().' WHERE id=?');
@@ -298,10 +302,8 @@ final class AutoRedPacketService
             }
 
             $runKey = 'schedule:'.$scheduleId.':'.preg_replace('/[^0-9]/', '', (string)$schedule['next_run_at']);
-            $q = $this->db->prepare('INSERT OR IGNORE INTO auto_red_packet_runs (schedule_id,tenant_id,idempotency_key,amount,total_count,status,error,created_at,finished_at) VALUES (?,?,?,?,?,\'failed\',?,'.$this->nowExpression().','.$this->nowExpression().')');
-            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
-                $q = $this->db->prepare('INSERT IGNORE INTO auto_red_packet_runs (schedule_id,tenant_id,idempotency_key,amount,total_count,status,error,created_at,finished_at) VALUES (?,?,?,?,?,\'failed\',?,'.$this->nowExpression().','.$this->nowExpression().')');
-            }
+            $insertIgnore = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
+            $q = $this->db->prepare("{$insertIgnore} auto_red_packet_runs (schedule_id,tenant_id,idempotency_key,amount,total_count,status,error,created_at,finished_at) VALUES (?,?,?,?,?,'failed',?,".$this->nowExpression().','.$this->nowExpression().')');
             $q->execute([$scheduleId,$schedule['tenant_id'],$runKey,$schedule['amount'],$schedule['total_count'],substr($error,0,1000)]);
             $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='paused',last_error=?,updated_at=".$this->nowExpression().' WHERE id=?');
             $q->execute([substr($error,0,1000),$scheduleId]);
