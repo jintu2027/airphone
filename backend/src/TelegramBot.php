@@ -172,7 +172,6 @@ final class TelegramBot {
                     $this->send($chatId,$e->getMessage());
                 }
             }
-            }
         }
 
         if (isset($update['callback_query'])) {
