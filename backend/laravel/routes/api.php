@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\OperationsController;
 use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TelegramGroupController;
 use App\Http\Controllers\Api\TelegramModerationController;
+use App\Http\Controllers\Api\TelegramOutboxController;
 use App\Http\Controllers\Api\TelegramGroupMemberController;
 use App\Http\Controllers\Api\ServiceBillingController;
 use App\Http\Controllers\Api\ServicePlanController;
@@ -65,6 +66,8 @@ Route::middleware(['admin.origin', 'admin.auth', 'admin.mfa'])->prefix('admin')-
     Route::patch('/groups/{groupId}/status', [TelegramGroupController::class, 'updateStatus'])->middleware('permission:groups.manage');
     Route::post('/groups/{groupId}/moderation', [TelegramModerationController::class, 'moderate'])->middleware('permission:groups.manage');
     Route::post('/groups/{groupId}/sync-administrators', [TelegramModerationController::class, 'syncAdministrators'])->middleware('permission:groups.manage');
+    Route::get('/outbox', [TelegramOutboxController::class, 'index'])->middleware('permission:groups.view');
+    Route::post('/outbox/{outboxId}/resend', [TelegramOutboxController::class, 'resend'])->middleware('permission:groups.manage');
     Route::get('/groups/{groupId}/members', [TelegramGroupMemberController::class, 'index'])->middleware('permission:groups.members.view');
     Route::post('/billing/topups', [ServicePaymentController::class, 'createTopup'])->middleware('permission:billing.manage');
     Route::get('/billing/overview', [ServiceBillingController::class, 'overview'])->middleware('permission:billing.view');
