@@ -16,7 +16,11 @@ class AppServiceProvider extends ServiceProvider
     {
         // Reuse Laravel's active PDO handle and avoid opening a second DB connection.
         $this->app->bind(RedPacketService::class, static function (): RedPacketService {
-            return new RedPacketService(DB::connection()->getPdo());
+                        $pdo = DB::connection()->getPdo();
+            $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+            $pdo->setAttribute(\PDO::ATTR_DEFAULT_FETCH_MODE, \PDO::FETCH_ASSOC);
+
+            return new RedPacketService($pdo);
         });
     }
 
