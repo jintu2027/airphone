@@ -6,19 +6,13 @@ return [
         'passwords' => env('AUTH_PASSWORD_BROKER', 'admin_users'),
     ],
     'guards' => [
-        'web' => [
-            'driver' => 'session',
-            'provider' => 'admin_users',
-        ],
-        'api' => [
-            'driver' => 'sanctum',
-            'provider' => 'admin_users',
-        ],
+        'web' => ['driver' => 'session', 'provider' => 'admin_users'],
+        'api' => ['driver' => 'sanctum', 'provider' => 'admin_users'],
     ],
     'providers' => [
         'admin_users' => [
             'driver' => 'eloquent',
-            'model' => App\\Models\\AdminUser::class,
+            'model' => App\Models\AdminUser::class,
         ],
     ],
     'passwords' => [
