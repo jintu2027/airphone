@@ -216,6 +216,11 @@ final class LedgerAdjustmentService
         }, 3);
     }
 
+    public function recordAuditEvent(?int $tenantId, ?int $adminId, string $action, string $subjectType, string $subjectId, array $details): void
+    {
+        $this->appendAudit($tenantId, $adminId, $action, $subjectType, $subjectId, $details);
+    }
+
     public function verifyAuditChain(): array
     {
         $previous = str_repeat('0', 64);
