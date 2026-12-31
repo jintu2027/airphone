@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use Airphone\TelegramBot;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use PDO;
+use Throwable;
+
+final class TelegramWebhookController extends Controller
+{
+    public function __invoke(Request $request, string $pathSecret): JsonResponse
+    {
+        $payload = $request->json()->all();
+        if (!is_array($payload) || !isset($payload['update_id'])) {
+            return response()->json(['message' => 'Invalid Telegram update.'], 400);
+        }
+
+        $pdo = DB::connection()->getPdo();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
+        try {
+            $bot = TelegramBot::authenticateWebhook(
+                $pdo,
+                $pathSecret,
+                (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '')
+            );
+        } catch (Throwable) {
+            return response()->json(['message' => 'Webhook authentication failed.'], 403);
+        }
+
+        try {
+            (new TelegramBot($pdo, $bot))->handle($payload);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            // Telegram retries transient failures; update handling is idempotent.
+            return response()->json(['message' => 'Update processing failed.'], 500);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+}
