@@ -44,6 +44,7 @@ const activeTab = ref('ledger')
 const topupDialog = ref(false)
 const topupAmount = ref('20.00')
 const topupLoading = ref(false)
+const retryingUsageId = ref<number | null>(null)
 const topupIdempotencyKey = ref('')
 const canTopup = computed(() => Boolean(auth.user?.is_super_admin || auth.user?.permissions.includes('billing.manage')))
 
@@ -69,6 +70,24 @@ async function createTopup(): Promise<void> {
     ElMessage.error(message || '创建充值订单失败；如请求结果不确定，请保留本次页面并使用相同请求重试')
   } finally {
     topupLoading.value = false
+  }
+}
+
+async function retryUsage(row: UsageRow): Promise<void> {
+  retryingUsageId.value = row.id
+  try {
+    const payload: Record<string, unknown> = {}
+    if (isSuperAdmin.value) payload.tenant_id = tenantId.value
+    const { data } = await api.post(`/admin/billing/usage/${row.id}/retry`, payload)
+    ElMessage.success(data.message || '用量事件已成功补扣费')
+  } catch (error: unknown) {
+    const response = error as { response?: { status?: number; data?: { message?: string } } }
+    const message = response.response?.data?.message
+    if (response.response?.status === 409) ElMessage.warning(message || '服务余额仍不足，本次未扣费')
+    else ElMessage.error(message || '重试用量扣费失败')
+  } finally {
+    retryingUsageId.value = null
+    await load()
   }
 }
 
@@ -132,7 +151,7 @@ onMounted(async () => {
   </section>
 
   <el-alert
-    title="SaaS 服务余额与 Telegram 群内 U 余额是两套完全独立的账本。当前已实现计费底层和查询；支付渠道尚未接入，未配置费率的用量只记录、不扣款。"
+    title="SaaS 服务余额与 Telegram 群内 U 余额是两套完全独立的账本。当前已实现计费底层和查询；Stripe Checkout 与签名 Webhook 已接入；正式使用仍需配置密钥并完成真实支付验收。未配置费率的用量只记录、不扣款；余额不足事件可在充值后重试。"
     type="warning"
     :closable="false"
     show-icon
@@ -198,6 +217,18 @@ onMounted(async () => {
               </template>
             </el-table-column>
             <el-table-column prop="created_at" label="记录时间" min-width="180" />
+            <el-table-column label="操作" width="120" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  v-if="row.status === 'insufficient_balance' && canTopup"
+                  type="primary"
+                  link
+                  :loading="retryingUsageId === row.id"
+                  @click="retryUsage(row)"
+                >重试扣费</el-button>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
             <template #empty><el-empty description="暂无用量事件" /></template>
           </el-table>
           <div class="table-pagination">
