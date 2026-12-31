@@ -10,6 +10,7 @@ return [
     'fallback_locale' => 'en',
     'faker_locale' => 'en_US',
     'key' => env('APP_KEY'),
+    'bot_token_encryption_key' => env('APP_ENCRYPTION_KEY'),
     'cipher' => 'AES-256-CBC',
     'previous_keys' => array_filter(explode(',', (string) env('APP_PREVIOUS_KEYS', ''))),
     'maintenance' => [
