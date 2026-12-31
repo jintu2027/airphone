@@ -78,6 +78,40 @@ class AdminAuthenticationTest extends TestCase
 
 
 
+    public function test_mfa_challenge_is_invalidated_after_five_failed_attempts(): void
+    {
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminUser::query()->create([
+            'name' => 'MFA Lockout Admin',
+            'email' => 'mfa-lockout@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+            'mfa_enabled' => true,
+            'mfa_secret' => $secret,
+        ]);
+
+        $challenge = $this->postJson('/api/admin/auth/login', [
+            'email' => 'mfa-lockout@example.test',
+            'password' => 'a-very-long-test-password',
+        ])->assertStatus(202);
+        $challengeToken = $challenge->json('challenge_token');
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson('/api/admin/auth/login/mfa', [
+                'challenge_token' => $challengeToken,
+                'code' => '000000',
+            ])->assertUnprocessable();
+        }
+
+        $this->assertDatabaseCount('admin_mfa_challenges', 0);
+        $this->postJson('/api/admin/auth/login/mfa', [
+            'challenge_token' => $challengeToken,
+            'code' => app(Google2FA::class)->getCurrentKey($secret),
+        ])->assertUnprocessable();
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
     public function test_logout_revokes_the_cookie_token_and_expires_the_cookie(): void
     {
         AdminUser::query()->create([
