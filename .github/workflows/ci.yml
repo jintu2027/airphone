@@ -46,6 +46,6 @@ jobs:
       - name: Validate Composer manifest
         run: composer validate --no-check-publish
       - name: Run Laravel feature tests
-        run: php artisan test
+        run: vendor/bin/phpunit
       - name: Build Laravel production image
         run: docker build -t airphone-laravel:ci .
