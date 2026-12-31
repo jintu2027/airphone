@@ -69,14 +69,14 @@ npm run build
 
 自动红包必须由群内 Telegram 用户本人主动授权，管理员不能代替用户创建授权。先确保用户已拥有该群 U 钱包：
 
-\`\`\`text
+```text
 /autoauthorize 2 4 6 America/Los_Angeles
 /autostart 2 2 60 24
 /autostop
 /autoresume 计划ID
-\`\`\`
+```
 
-上例表示单笔上限 2 U、每日预算 4 U、总预算 6 U；计划每 60 分钟发出 2 份、有效期 24 小时。执行时仍需有足够的群内 U 可用余额。撤销授权会取消该用户尚未执行的计划。恢复暂停计划仅限原计划发起人。Laravel scheduler 通过 \`laravel-scheduler\` 容器每分钟执行到期计划；生产启用前需先完成 MySQL 并发测试和 Telegram 实际验收。
+上例表示单笔上限 2 U、每日预算 4 U、总预算 6 U；计划每 60 分钟发出 2 份、有效期 24 小时。执行时仍需有足够的群内 U 可用余额。撤销授权会取消该用户尚未执行的计划。恢复暂停计划仅限原计划发起人。Laravel scheduler 通过 `laravel-scheduler` 容器每分钟执行到期计划；生产启用前需先完成 MySQL 并发测试和 Telegram 实际验收。
 
 ## 服务器部署
 
