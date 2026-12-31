@@ -13,6 +13,36 @@ class TelegramBotApiTest extends TestCase
 {
     use RefreshDatabase;
 
+
+    public function test_bot_provisioning_is_disabled_until_webhook_route_is_enabled(): void
+    {
+        config(['telegram.webhooks_enabled' => false]);
+        $tenant = Tenant::query()->create([
+            'name' => 'Disabled Bot Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $admin = AdminUser::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'bot-gate@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+        ]);
+
+        Http::fake();
+        $accessToken = $admin->createToken('test')->plainTextToken;
+        $this->withHeader('Authorization', 'Bearer '.$accessToken)
+            ->postJson('/api/admin/bots', [
+                'tenant_id' => $tenant->id,
+                'bot_token' => '123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk',
+            ])
+            ->assertStatus(503);
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('telegram_bots', 0);
+    }
+
     public function test_super_admin_can_provision_a_bot_without_exposing_its_token(): void
     {
         config(['telegram.webhooks_enabled' => true]);
