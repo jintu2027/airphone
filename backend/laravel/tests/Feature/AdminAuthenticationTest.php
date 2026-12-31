@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class AdminAuthenticationTest extends TestCase
@@ -38,9 +39,9 @@ class AdminAuthenticationTest extends TestCase
             ->assertJsonPath('user.email', 'root@example.test');
     }
 
-    public function test_mfa_enabled_account_never_receives_a_token_without_second_factor(): void
+    public function test_mfa_login_requires_second_factor_and_accepts_a_single_use_recovery_code(): void
     {
-        AdminUser::query()->create([
+        $user = AdminUser::query()->create([
             'name' => 'MFA Admin',
             'email' => 'mfa@example.test',
             'password' => Hash::make('a-very-long-test-password'),
@@ -48,11 +49,26 @@ class AdminAuthenticationTest extends TestCase
             'is_active' => true,
             'mfa_enabled' => true,
         ]);
+        $user->forceFill([
+            'mfa_secret' => app(Google2FA::class)->generateSecretKey(),
+            'mfa_recovery_codes' => [Hash::make('RECOVERY123')],
+        ])->save();
 
-        $this->postJson('/api/admin/auth/login', [
+        $challenge = $this->postJson('/api/admin/auth/login', [
             'email' => 'mfa@example.test',
             'password' => 'a-very-long-test-password',
-        ])->assertForbidden()->assertJsonPath('code', 'MFA_REQUIRED');
+        ])->assertStatus(202)->assertJsonPath('code', 'MFA_REQUIRED');
+
+        $token = $challenge->json('challenge_token');
+        $this->assertIsString($token);
+
+        $verified = $this->postJson('/api/admin/auth/login/mfa', [
+            'challenge_token' => $token,
+            'code' => 'RECOVERY123',
+        ])->assertOk();
+
+        $this->assertIsString($verified->json('access_token'));
+        $this->assertSame([], $user->fresh()->mfa_recovery_codes);
     }
 
     public function test_tenant_admin_cannot_access_a_different_tenant_scope(): void
