@@ -74,7 +74,7 @@ final class TelegramBot {
                     }
                 }
             } elseif (preg_match('/^\\/start(?:@\\w+)?$/i',$text)) {
-                $this->send($chatId,"欢迎使用群红包机器人。\n/bind 绑定群组（群管理员执行）\n/balance 查看U余额\n/redpacket 金额 份数 发起红包");
+                $this->send($chatId,"欢迎使用群红包机器人。\n/bind 绑定群组（群管理员执行）\n/balance 查看U余额\n/redpacket 金额 份数 发起红包\n/cancelpacket 红包ID 撤销自己发出的红包");
             } elseif (preg_match('/^\\/balance(?:@\\w+)?$/i',$text)) {
                 if (!$this->groupBound($chatId)) {
                     $this->send($chatId,'请先由群管理员在群内执行 /bind。');
