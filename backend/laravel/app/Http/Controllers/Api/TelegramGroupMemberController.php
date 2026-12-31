@@ -43,6 +43,13 @@ final class TelegramGroupMemberController extends Controller
                 'members.first_name',
                 'members.last_name',
                 'members.is_bot',
+                'members.member_status',
+                'members.is_member',
+                'members.is_admin',
+                'members.membership_verified',
+                'members.joined_at',
+                'members.left_at',
+                'members.membership_updated_at',
                 'members.first_seen_at',
                 'members.last_seen_at',
                 'members.last_update_id',
@@ -73,7 +80,7 @@ final class TelegramGroupMemberController extends Controller
                 'status' => $group->status,
             ],
             'data' => $members,
-            'directory_note' => '此列表仅包含机器人在群消息或按钮交互中观察到的用户，不代表 Telegram 实时完整成员名单。',
+            'directory_note' => '此目录结合群消息观察和 Telegram chat_member 更新；只有机器人具备管理员权限并订阅成员更新时，成员状态和管理员身份才会被验证。',
         ]);
     }
 }
