@@ -147,8 +147,10 @@ final class RedPacketService {
             }
             $q=$this->db->prepare('UPDATE red_packets SET remaining_amount=?,remaining_count=?,status=?,next_round_candidate_telegram_user_id=?,next_round_candidate_amount=?,updated_at='.$nowSql.' WHERE id=?');
             $q->execute([$this->decimal($newRemaining),$newCount,$status,$candidateId,$candidateAmount,$packetId]);
-            $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at='.$nowSql.' WHERE id=?');
-            $q->execute([$this->decimal($amount),$owner['id']]);
+            $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at='.$nowSql.' WHERE id=? AND frozen>=?');
+            $decimalAmount=$this->decimal($amount);
+            $q->execute([$decimalAmount,$owner['id'],$decimalAmount]);
+            if ($q->rowCount() !== 1) throw new RuntimeException('红包领取失败：发起人冻结余额不足，需人工对账');
             $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,updated_at='.$nowSql.' WHERE id=?');
             $q->execute([$this->decimal($amount),$claimer['id']]);
             $this->ledger($tenantId,(int)$owner['id'],'redpacket_claim_out',0,-$amount,'redpacket',$packetId,'claim-out:'.$packetId.':'.$claimerId);
