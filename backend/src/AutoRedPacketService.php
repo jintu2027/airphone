@@ -36,7 +36,6 @@ final class AutoRedPacketService
         $this->beginUnit();
         try {
             $this->assertTenantActive($tenantId);
-            $this->assertScheduleQuota($tenantId);
             $lock = $this->lockClause();
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lock);
             $q->execute([$tenantId, $chatId, $userId]);
@@ -104,6 +103,7 @@ final class AutoRedPacketService
         $this->beginUnit();
         try {
             $this->assertTenantActive($tenantId);
+            $this->assertScheduleQuota($tenantId);
             $lock = $this->lockClause();
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lock);
             $q->execute([$tenantId,$chatId,$userId]);
