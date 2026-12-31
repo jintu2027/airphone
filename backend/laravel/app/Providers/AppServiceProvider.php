@@ -33,5 +33,11 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($challenge.'|'.$request->ip());
         });
+
+        RateLimiter::for('admin-mfa-setup', static function (Request $request): Limit {
+            $userId = (string) ($request->user()?->id ?? 'guest');
+
+            return Limit::perMinute(5)->by($userId.'|'.$request->ip());
+        });
     }
 }
