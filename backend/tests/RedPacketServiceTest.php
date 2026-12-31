@@ -23,6 +23,9 @@ check($units->invoke($service,'0.0001')===1,'smallest unit converts exactly');
 check($units->invoke($service,'12.3400')===123400,'four decimal places convert exactly');
 check($units->invoke($service,'999999999.9999')===9999999999999,'maximum supported amount converts without float');
 check($decimal->invoke($service,123401)==='12.3401','integer units format to four decimal places');
+check($decimal->invoke($service,-1)==='-0.0001','negative smallest unit formats correctly');
+check($decimal->invoke($service,-12345)==='-1.2345','negative fractional amount formats correctly');
+check($decimal->invoke($service,-10000)==='-1.0000','negative whole amount formats correctly');
 
 foreach (['-1','01','1.00000','1000000000','1.'] as $invalid) {
     $thrown=false;
