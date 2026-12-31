@@ -57,18 +57,10 @@ return new class extends Migration
             'updated_at' => now(),
         ]);
 
-        if (DB::getDriverName() === 'mysql') {
-            DB::unprepared("CREATE TRIGGER admin_audit_events_no_update BEFORE UPDATE ON admin_audit_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'admin_audit_events is append-only'");
-            DB::unprepared("CREATE TRIGGER admin_audit_events_no_delete BEFORE DELETE ON admin_audit_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'admin_audit_events is append-only'");
-        }
     }
 
     public function down(): void
     {
-        if (DB::getDriverName() === 'mysql') {
-            DB::unprepared('DROP TRIGGER IF EXISTS admin_audit_events_no_update');
-            DB::unprepared('DROP TRIGGER IF EXISTS admin_audit_events_no_delete');
-        }
         Schema::dropIfExists('admin_audit_events');
         Schema::dropIfExists('admin_audit_chain_heads');
         Schema::dropIfExists('ledger_adjustment_requests');
