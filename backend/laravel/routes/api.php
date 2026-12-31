@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminRoleController;
+use App\Http\Controllers\Api\OperationsController;
 use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\TelegramGroupController;
 use App\Http\Controllers\Api\TelegramGroupMemberController;
@@ -62,6 +63,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function (): void {
     Route::get('/billing/usage', [ServiceBillingController::class, 'usage'])->middleware('permission:billing.view');
     Route::post('/billing/usage/{eventId}/retry', [ServiceBillingController::class, 'retryUsage'])->middleware('permission:billing.manage');
     Route::get('/billing/payments', [ServiceBillingController::class, 'payments'])->middleware('permission:billing.view');
+    Route::get('/operations/reconciliation', [OperationsController::class, 'reconciliation'])->middleware('super-admin');
     Route::get('/billing/plans', [ServicePlanController::class, 'index'])->middleware('super-admin');
     Route::post('/billing/plans', [ServicePlanController::class, 'store'])->middleware('super-admin');
     Route::put('/billing/plans/{planId}/rates/{meterCode}', [ServicePlanController::class, 'upsertRate'])->middleware('super-admin');
