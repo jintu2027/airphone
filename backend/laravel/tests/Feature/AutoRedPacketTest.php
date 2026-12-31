@@ -37,14 +37,14 @@ class AutoRedPacketTest extends TestCase
         $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('daily_spent'), '2.0000', 4));
 
         DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
-            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+            'next_run_at' => now()->subMinutes(2) ->format('Y-m-d H:i:s'),
         ]);
         $this->assertSame(1, $service->runDue());
         $this->assertDatabaseCount('red_packets', 2);
         $this->assertSame(0, bccomp((string) DB::table('auto_red_packet_authorizations')->where('tenant_id', $tenantId)->value('total_spent'), '4.0000', 4));
 
         DB::table('auto_red_packet_schedules')->where('id', $scheduleId)->update([
-            'next_run_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+            'next_run_at' => now()->subMinutes(3) ->format('Y-m-d H:i:s'),
         ]);
         $this->assertSame(0, $service->runDue());
         $this->assertDatabaseCount('red_packets', 2);
