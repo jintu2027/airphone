@@ -219,6 +219,50 @@ class AdminAuthenticationTest extends TestCase
             ->assertJsonPath('message', '没有执行此操作的权限。');
     }
 
+    public function test_role_revocation_takes_effect_without_issuing_a_new_token(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Role Revocation Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        $user = AdminUser::query()->create([
+            'name' => 'Role Revocation Admin',
+            'email' => 'role-revocation@example.test',
+            'password' => Hash::make('a-very-long-test-password'),
+            'tenant_id' => $tenant->id,
+            'is_super_admin' => false,
+            'is_active' => true,
+            'mfa_enabled' => false,
+        ]);
+        $roleId = (int) DB::table('admin_roles')
+            ->whereNull('tenant_id')
+            ->where('code', 'tenant-admin')
+            ->value('id');
+        DB::table('admin_user_roles')->insert([
+            'admin_user_id' => $user->id,
+            'role_id' => $roleId,
+            'tenant_id' => $tenant->id,
+        ]);
+        $token = $user->createToken('role-revocation')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/admin/groups')
+            ->assertOk();
+
+        DB::table('admin_user_roles')
+            ->where('admin_user_id', $user->id)
+            ->where('tenant_id', $tenant->id)
+            ->delete();
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/admin/groups')
+            ->assertForbidden()
+            ->assertJsonPath('message', '没有执行此操作的权限。');
+    }
+
     public function test_tenant_admin_cannot_access_a_different_tenant_scope(): void
     {
         $tenant = Tenant::query()->create([
