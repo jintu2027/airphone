@@ -21,7 +21,7 @@ Last updated: 2026-12-31
 
 ### Platform identity and administration
 - [x] Laravel 12 application, internal Docker preview and production image build
-- [x] Sanctum administrator login/logout/profile via encrypted HttpOnly cookie (8-hour token expiry), admin Origin checks and production Bearer-token opt-in
+- [x] Sanctum administrator login/logout/profile via encrypted HttpOnly cookie (8-hour token expiry), admin Origin checks, Bearer-token opt-in and mandatory MFA enrollment
 - [x] Login and MFA challenge rate limits
 - [x] TOTP MFA setup/confirm/disable, encrypted secret storage and one-time hashed recovery codes
 - [x] CLI-only administrator provisioning; no public registration endpoint
@@ -53,7 +53,7 @@ Last updated: 2026-12-31
 ## Still required before complete SaaS / production
 
 - [x] HttpOnly encrypted admin cookie, strict Origin validation for unsafe requests and Bearer disabled by default outside tests (see docs/ADMIN_AUTH.md)
-- [ ] Enforce mandatory MFA enrollment for all privileged accounts
+- [x] Enforce mandatory MFA enrollment for all privileged accounts (ADMIN_MFA_REQUIRED=true by default; enrollment-only API scope until TOTP is confirmed)
 - [ ] Tenant suspension/restore and quotas; ledger-adjustment audit events are implemented, but a full admin activity history is still required
 - [ ] Telegram moderation actions (ban/restrict/promote) and full existing-member roster backfill
 - [ ] Live Stripe test account/webhook acceptance, payment refunds/disputes and external settlement reconciliation
