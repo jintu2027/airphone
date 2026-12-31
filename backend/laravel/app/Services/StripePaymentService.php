@@ -163,6 +163,8 @@ final class StripePaymentService
 
                     $expectedCents = (int) bcmul((string) $order->amount, '100', 0);
                     if (($session['mode'] ?? '') !== 'payment'
+                        || (string) ($metadata['order_number'] ?? '') !== (string) $order->order_number
+                        || (string) ($session['client_reference_id'] ?? '') !== (string) $order->order_number
                         || strtolower((string) ($session['currency'] ?? '')) !== strtolower((string) $order->currency)
                         || (int) ($session['amount_total'] ?? -1) !== $expectedCents) {
                         throw new RuntimeException('Stripe Checkout Session amount or currency does not match the payment order.');
