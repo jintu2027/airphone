@@ -37,6 +37,8 @@ When a discrepancy appears:
 2. Identify the tenant, wallet, packet, usage event or payment order from the sample.
 3. Compare the source record, all ledger entries and the external provider/Telegram evidence.
 4. Do not update balances directly in SQL.
-5. Use an approved, idempotent, ledger-backed adjustment after the dual-control approval workflow is available.
+5. Create a ledger adjustment request through the platform-only dual-control API, attach the evidence reference and a detailed reason, then have a different super administrator approve or reject it. Never update balances directly in SQL.
 
-The current implementation has no automatic repair and no dual-control repair endpoint. Production reconciliation should be run against a consistent database snapshot or a maintenance window for high-volume systems; this first version is not a point-in-time snapshot across all tables.
+A ledger adjustment creates a pending request first; approval is performed by a different administrator, checks that balances do not become negative, writes the appropriate ledger entry and records before/after evidence in the audit event chain. The API is documented in ADJUSTMENT_AUDIT.md.
+
+The audit hash chain is tamper-evident and detects event edits, deletion, reordering and chain-head mismatch when verified. It is not immutable against a database administrator who can rewrite both events and the chain head. Production must restrict database write privileges, export/anchor audit-chain heads to an independently controlled offsite system, and periodically verify retained backups. Production reconciliation should be run against a consistent database snapshot or a maintenance window for high-volume systems; this first version is not a point-in-time snapshot across all tables.
