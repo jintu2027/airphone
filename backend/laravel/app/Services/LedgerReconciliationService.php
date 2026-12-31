@@ -16,54 +16,56 @@ final class LedgerReconciliationService
             ->selectRaw('COALESCE(SUM(frozen_delta), 0) AS frozen_total')
             ->groupBy('wallet_id');
 
-        $groupWallets = DB::table('user_wallets as w')
-            ->leftJoinSub($groupLedger, 'l', 'l.wallet_id', '=', 'w.id')
-            ->select(['w.id', 'w.tenant_id', 'w.available', 'w.frozen', 'l.available_total', 'l.frozen_total'])
-            ->orderBy('w.id')
-            ->limit($limit)
-            ->get();
-
+        $groupWalletsScanned = 0;
         $groupWalletIssues = [];
-        foreach ($groupWallets as $wallet) {
-            $ledgerAvailable = (string) ($wallet->available_total ?? '0.0000');
-            $ledgerFrozen = (string) ($wallet->frozen_total ?? '0.0000');
-            if (bccomp((string) $wallet->available, $ledgerAvailable, 4) !== 0
-                || bccomp((string) $wallet->frozen, $ledgerFrozen, 4) !== 0) {
-                $groupWalletIssues[] = [
-                    'wallet_id' => (int) $wallet->id,
-                    'tenant_id' => (int) $wallet->tenant_id,
-                    'available' => (string) $wallet->available,
-                    'ledger_available' => $ledgerAvailable,
-                    'frozen' => (string) $wallet->frozen,
-                    'ledger_frozen' => $ledgerFrozen,
-                ];
-            }
-        }
+        DB::table('user_wallets as w')
+            ->leftJoinSub($groupLedger, 'l', 'l.wallet_id', '=', 'w.id')
+            ->select(['w.id as id', 'w.tenant_id', 'w.available', 'w.frozen', 'l.available_total', 'l.frozen_total'])
+            ->orderBy('w.id')
+            ->chunkById($limit, function ($wallets) use (&$groupWalletsScanned, &$groupWalletIssues): void {
+                $groupWalletsScanned += $wallets->count();
+                foreach ($wallets as $wallet) {
+                    $ledgerAvailable = (string) ($wallet->available_total ?? '0.0000');
+                    $ledgerFrozen = (string) ($wallet->frozen_total ?? '0.0000');
+                    if (bccomp((string) $wallet->available, $ledgerAvailable, 4) !== 0
+                        || bccomp((string) $wallet->frozen, $ledgerFrozen, 4) !== 0) {
+                        $groupWalletIssues[] = [
+                            'wallet_id' => (int) $wallet->id,
+                            'tenant_id' => (int) $wallet->tenant_id,
+                            'available' => (string) $wallet->available,
+                            'ledger_available' => $ledgerAvailable,
+                            'frozen' => (string) $wallet->frozen,
+                            'ledger_frozen' => $ledgerFrozen,
+                        ];
+                    }
+                }
+            }, 'w.id', 'id');
 
         $serviceLedger = DB::table('tenant_service_ledger_entries')
             ->select('wallet_id')
             ->selectRaw('COALESCE(SUM(amount_delta), 0) AS balance_total')
             ->groupBy('wallet_id');
 
-        $serviceWallets = DB::table('tenant_service_wallets as w')
-            ->leftJoinSub($serviceLedger, 'l', 'l.wallet_id', '=', 'w.id')
-            ->select(['w.id', 'w.tenant_id', 'w.balance', 'l.balance_total'])
-            ->orderBy('w.id')
-            ->limit($limit)
-            ->get();
-
+        $serviceWalletsScanned = 0;
         $serviceWalletIssues = [];
-        foreach ($serviceWallets as $wallet) {
-            $ledgerBalance = (string) ($wallet->balance_total ?? '0.0000');
-            if (bccomp((string) $wallet->balance, $ledgerBalance, 4) !== 0) {
-                $serviceWalletIssues[] = [
-                    'wallet_id' => (int) $wallet->id,
-                    'tenant_id' => (int) $wallet->tenant_id,
-                    'balance' => (string) $wallet->balance,
-                    'ledger_balance' => $ledgerBalance,
-                ];
-            }
-        }
+        DB::table('tenant_service_wallets as w')
+            ->leftJoinSub($serviceLedger, 'l', 'l.wallet_id', '=', 'w.id')
+            ->select(['w.id as id', 'w.tenant_id', 'w.balance', 'l.balance_total'])
+            ->orderBy('w.id')
+            ->chunkById($limit, function ($wallets) use (&$serviceWalletsScanned, &$serviceWalletIssues): void {
+                $serviceWalletsScanned += $wallets->count();
+                foreach ($wallets as $wallet) {
+                    $ledgerBalance = (string) ($wallet->balance_total ?? '0.0000');
+                    if (bccomp((string) $wallet->balance, $ledgerBalance, 4) !== 0) {
+                        $serviceWalletIssues[] = [
+                            'wallet_id' => (int) $wallet->id,
+                            'tenant_id' => (int) $wallet->tenant_id,
+                            'balance' => (string) $wallet->balance,
+                            'ledger_balance' => $ledgerBalance,
+                        ];
+                    }
+                }
+            }, 'w.id', 'id');
 
         $claims = DB::table('red_packet_claims')
             ->select('red_packet_id')
@@ -85,64 +87,63 @@ final class LedgerReconciliationService
             ->where('entry_type', 'redpacket_freeze')
             ->groupBy('reference_id');
 
-        $packets = DB::table('red_packets as p')
+        $packetIssues = [];
+        $packetsScanned = 0;
+        DB::table('red_packets as p')
             ->leftJoinSub($claims, 'c', 'c.red_packet_id', '=', 'p.id')
             ->leftJoinSub($refunds, 'r', 'r.reference_id', '=', 'p.id')
             ->leftJoinSub($freezes, 'f', 'f.reference_id', '=', 'p.id')
             ->select([
-                'p.id', 'p.tenant_id', 'p.status', 'p.total_amount', 'p.remaining_amount',
+                'p.id as id', 'p.tenant_id', 'p.status', 'p.total_amount', 'p.remaining_amount',
                 'p.total_count', 'p.remaining_count', 'c.claim_count', 'c.claim_total',
                 'r.refund_total', 'f.freeze_total',
             ])
             ->orderBy('p.id')
-            ->limit($limit)
-            ->get();
+            ->chunkById($limit, function ($packets) use (&$packetIssues, &$packetsScanned): void {
+                $packetsScanned += $packets->count();
+                foreach ($packets as $packet) {
+                    $claimed = (string) ($packet->claim_total ?? '0.0000');
+                    $refunded = (string) ($packet->refund_total ?? '0.0000');
+                    $remaining = (string) $packet->remaining_amount;
+                    $freezeTotal = (string) ($packet->freeze_total ?? '0.0000');
+                    $claimCount = (int) ($packet->claim_count ?? 0);
+                    $remainingCount = (int) $packet->remaining_count;
+                    $expectedAccounted = bcadd($claimed, $refunded, 4);
+                    $validStatus = in_array($packet->status, ['active', 'completed', 'expired', 'cancelled'], true);
 
-        $packetIssues = [];
-        foreach ($packets as $packet) {
-            $claimed = (string) ($packet->claim_total ?? '0.0000');
-            $refunded = (string) ($packet->refund_total ?? '0.0000');
-            $remaining = (string) $packet->remaining_amount;
-            $freezeTotal = (string) ($packet->freeze_total ?? '0.0000');
-            $claimCount = (int) ($packet->claim_count ?? 0);
-            $remainingCount = (int) $packet->remaining_count;
-            $expectedAccounted = bcadd($claimed, $refunded, 4);
-            $validStatus = in_array($packet->status, ['active', 'completed', 'expired', 'cancelled'], true);
+                    if ($packet->status === 'active') {
+                        $expectedAccounted = bcadd($expectedAccounted, $remaining, 4);
+                    } elseif (bccomp($remaining, '0', 4) !== 0 || $remainingCount !== 0) {
+                        $validStatus = false;
+                    }
 
-            if ($packet->status === 'active') {
-                $expectedAccounted = bcadd($expectedAccounted, $remaining, 4);
-            } elseif ($packet->status !== 'active') {
-                if (bccomp($remaining, '0', 4) !== 0 || $remainingCount !== 0) {
-                    $validStatus = false;
+                    $countInvariant = match ($packet->status) {
+                        'active' => $claimCount + $remainingCount === (int) $packet->total_count,
+                        'completed' => $claimCount === (int) $packet->total_count && $remainingCount === 0,
+                        'expired', 'cancelled' => $remainingCount === 0,
+                        default => false,
+                    };
+
+                    if (!$validStatus
+                        || !$countInvariant
+                        || bccomp((string) $packet->total_amount, $expectedAccounted, 4) !== 0
+                        || bccomp((string) $packet->total_amount, $freezeTotal, 4) !== 0) {
+                        $packetIssues[] = [
+                            'packet_id' => (int) $packet->id,
+                            'tenant_id' => (int) $packet->tenant_id,
+                            'status' => (string) $packet->status,
+                            'total_amount' => (string) $packet->total_amount,
+                            'claimed_amount' => $claimed,
+                            'refunded_amount' => $refunded,
+                            'remaining_amount' => $remaining,
+                            'freeze_ledger_total' => $freezeTotal,
+                            'claim_count' => $claimCount,
+                            'remaining_count' => $remainingCount,
+                            'total_count' => (int) $packet->total_count,
+                        ];
+                    }
                 }
-            }
-
-            $countInvariant = match ($packet->status) {
-                'active' => $claimCount + $remainingCount === (int) $packet->total_count,
-                'completed' => $claimCount === (int) $packet->total_count && $remainingCount === 0,
-                'expired', 'cancelled' => $remainingCount === 0,
-                default => false,
-            };
-
-            if (!$validStatus
-                || !$countInvariant
-                || bccomp((string) $packet->total_amount, $expectedAccounted, 4) !== 0
-                || bccomp((string) $packet->total_amount, $freezeTotal, 4) !== 0) {
-                $packetIssues[] = [
-                    'packet_id' => (int) $packet->id,
-                    'tenant_id' => (int) $packet->tenant_id,
-                    'status' => (string) $packet->status,
-                    'total_amount' => (string) $packet->total_amount,
-                    'claimed_amount' => $claimed,
-                    'refunded_amount' => $refunded,
-                    'remaining_amount' => $remaining,
-                    'freeze_ledger_total' => $freezeTotal,
-                    'claim_count' => $claimCount,
-                    'remaining_count' => $remainingCount,
-                    'total_count' => (int) $packet->total_count,
-                ];
-            }
-        }
+            }, 'p.id', 'id');
 
         $groupLedgerTenantMismatch = DB::table('ledger_entries as l')
             ->join('user_wallets as w', 'w.id', '=', 'l.wallet_id')
@@ -159,7 +160,9 @@ final class LedgerReconciliationService
             ->whereColumn('c.tenant_id', '<>', 'p.tenant_id')
             ->count();
 
-        $usageMissingLedger = DB::table('service_usage_events as e')
+        $usageMissingLedger = [];
+        $usageMissingLedgerCount = 0;
+        DB::table('service_usage_events as e')
             ->leftJoin('tenant_service_ledger_entries as l', function ($join): void {
                 $join->on('l.tenant_id', '=', 'e.tenant_id')
                     ->where('l.reference_type', '=', 'usage_event')
@@ -169,17 +172,25 @@ final class LedgerReconciliationService
             ->where('e.status', 'charged')
             ->where('e.amount', '>', 0)
             ->whereNull('l.id')
+            ->select(['e.id as id', 'e.tenant_id', 'e.amount', 'e.meter_code'])
             ->orderBy('e.id')
-            ->limit($limit)
-            ->get(['e.id', 'e.tenant_id', 'e.amount', 'e.meter_code'])
-            ->map(fn ($event): array => [
-                'usage_event_id' => (int) $event->id,
-                'tenant_id' => (int) $event->tenant_id,
-                'amount' => (string) $event->amount,
-                'meter_code' => (string) $event->meter_code,
-            ])->all();
+            ->chunkById($limit, function ($events) use (&$usageMissingLedger, &$usageMissingLedgerCount): void {
+                foreach ($events as $event) {
+                    $usageMissingLedgerCount++;
+                    if (count($usageMissingLedger) < 50) {
+                        $usageMissingLedger[] = [
+                            'usage_event_id' => (int) $event->id,
+                            'tenant_id' => (int) $event->tenant_id,
+                            'amount' => (string) $event->amount,
+                            'meter_code' => (string) $event->meter_code,
+                        ];
+                    }
+                }
+            }, 'e.id', 'id');
 
-        $paidOrdersMissingLedger = DB::table('payment_orders as p')
+        $paidOrdersMissingLedger = [];
+        $paidOrdersMissingLedgerCount = 0;
+        DB::table('payment_orders as p')
             ->leftJoin('tenant_service_ledger_entries as l', function ($join): void {
                 $join->on('l.tenant_id', '=', 'p.tenant_id')
                     ->where('l.reference_type', '=', 'payment_order')
@@ -188,29 +199,35 @@ final class LedgerReconciliationService
             })
             ->where('p.status', 'paid')
             ->whereNull('l.id')
+            ->select(['p.id as id', 'p.tenant_id', 'p.amount', 'p.currency'])
             ->orderBy('p.id')
-            ->limit($limit)
-            ->get(['p.id', 'p.tenant_id', 'p.amount', 'p.currency'])
-            ->map(fn ($order): array => [
-                'payment_order_id' => (int) $order->id,
-                'tenant_id' => (int) $order->tenant_id,
-                'amount' => (string) $order->amount,
-                'currency' => (string) $order->currency,
-            ])->all();
+            ->chunkById($limit, function ($orders) use (&$paidOrdersMissingLedger, &$paidOrdersMissingLedgerCount): void {
+                foreach ($orders as $order) {
+                    $paidOrdersMissingLedgerCount++;
+                    if (count($paidOrdersMissingLedger) < 50) {
+                        $paidOrdersMissingLedger[] = [
+                            'payment_order_id' => (int) $order->id,
+                            'tenant_id' => (int) $order->tenant_id,
+                            'amount' => (string) $order->amount,
+                            'currency' => (string) $order->currency,
+                        ];
+                    }
+                }
+            }, 'p.id', 'id');
 
         $checks = [
             'group_wallets' => [
-                'scanned' => $groupWallets->count(),
+                'scanned' => $groupWalletsScanned,
                 'discrepancies' => count($groupWalletIssues),
                 'samples' => array_slice($groupWalletIssues, 0, 50),
             ],
             'service_wallets' => [
-                'scanned' => $serviceWallets->count(),
+                'scanned' => $serviceWalletsScanned,
                 'discrepancies' => count($serviceWalletIssues),
                 'samples' => array_slice($serviceWalletIssues, 0, 50),
             ],
             'red_packets' => [
-                'scanned' => $packets->count(),
+                'scanned' => $packetsScanned,
                 'discrepancies' => count($packetIssues),
                 'samples' => array_slice($packetIssues, 0, 50),
             ],
@@ -227,11 +244,11 @@ final class LedgerReconciliationService
                 'samples' => [],
             ],
             'charged_usage_missing_ledger' => [
-                'discrepancies' => count($usageMissingLedger),
+                'discrepancies' => $usageMissingLedgerCount,
                 'samples' => array_slice($usageMissingLedger, 0, 50),
             ],
             'paid_orders_missing_ledger' => [
-                'discrepancies' => count($paidOrdersMissingLedger),
+                'discrepancies' => $paidOrdersMissingLedgerCount,
                 'samples' => array_slice($paidOrdersMissingLedger, 0, 50),
             ],
         ];
@@ -258,7 +275,7 @@ final class LedgerReconciliationService
         return [
             'status' => $discrepancyCount === 0 && $alertCount === 0 ? 'clean' : 'attention',
             'generated_at' => now()->toISOString(),
-            'limit_per_check' => $limit,
+            'batch_size' => $limit,
             'discrepancy_count' => $discrepancyCount,
             'alert_count' => $alertCount,
             'checks' => $checks,
