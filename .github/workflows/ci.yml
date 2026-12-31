@@ -23,6 +23,8 @@ jobs:
         run: find backend -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Red packet unit tests
         run: php backend/tests/RedPacketServiceTest.php
+      - name: Deployment script syntax check
+        run: bash -n deploy/*.sh
 
   container-build:
     runs-on: ubuntu-latest
