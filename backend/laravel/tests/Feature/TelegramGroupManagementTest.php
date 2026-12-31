@@ -73,4 +73,62 @@ class TelegramGroupManagementTest extends TestCase
             'status' => 'disabled',
         ]);
     }
+
+    public function test_super_admin_tenant_filter_does_not_leak_other_tenants_groups(): void
+    {
+        $tenantIds = [];
+        foreach (['Tenant Alpha', 'Tenant Beta'] as $index => $name) {
+            $tenantIds[] = DB::table('tenants')->insertGetId([
+                'name' => $name,
+                'status' => 'active',
+                'created_at' => now(),
+            ]);
+        }
+
+        $adminId = DB::table('admin_users')->insertGetId([
+            'name' => 'Platform Admin',
+            'email' => 'group-scope-admin@example.test',
+            'password' => Hash::make('a-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+            'mfa_enabled' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Sanctum::actingAs(AdminUser::query()->findOrFail($adminId));
+
+        foreach ($tenantIds as $index => $tenantId) {
+            $botId = DB::table('telegram_bots')->insertGetId([
+                'tenant_id' => $tenantId,
+                'bot_username' => 'scope_test_bot_'.$index,
+                'bot_token_encrypted' => 'encrypted-placeholder',
+                'webhook_path_secret' => str_repeat((string) ($index + 1), 48),
+                'webhook_secret_hash' => hash('sha256', str_repeat((string) ($index + 3), 48)),
+                'status' => 'active',
+                'created_at' => now(),
+            ]);
+            DB::table('telegram_groups')->insert([
+                'tenant_id' => $tenantId,
+                'bot_id' => $botId,
+                'chat_id' => '-100987654321'.$index,
+                'title' => 'Scoped Group '.$index,
+                'status' => 'active',
+                'bound_by_telegram_user_id' => '123456789',
+                'bound_at' => now(),
+            ]);
+        }
+
+        $this->getJson('/api/admin/groups?tenant_id='.$tenantIds[0])
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.title', 'Scoped Group 0')
+            ->assertJsonPath('data.data.0.tenant_id', $tenantIds[0]);
+
+        $this->getJson('/api/admin/groups?tenant_id='.$tenantIds[1])
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.title', 'Scoped Group 1')
+            ->assertJsonPath('data.data.0.tenant_id', $tenantIds[1]);
+    }
+
 }
