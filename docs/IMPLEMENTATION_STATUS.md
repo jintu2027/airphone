@@ -54,7 +54,7 @@ Last updated: 2026-12-31
 
 - [x] HttpOnly encrypted admin cookie, strict Origin validation for unsafe requests and Bearer disabled by default outside tests (see docs/ADMIN_AUTH.md)
 - [x] Enforce mandatory MFA enrollment for all privileged accounts (ADMIN_MFA_REQUIRED=true by default; enrollment-only API scope until TOTP is confirmed)
-- [ ] Tenant suspension/restore and quotas; ledger-adjustment audit events are implemented, but a full admin activity history is still required
+- [x] Audited tenant suspension/restore and configurable resource quotas (Bots, active groups, tenant admins and active/paused automatic schedules); full admin activity history across all operations is still required
 - [ ] Telegram moderation actions (ban/restrict/promote) and full existing-member roster backfill
 - [ ] Live Stripe test account/webhook acceptance, payment refunds/disputes and external settlement reconciliation
 - [x] Reconciliation discrepancy repair requests with evidence reference, two-person approval, non-negative balance checks and ledger-backed adjustments (see ADJUSTMENT_AUDIT.md)
@@ -82,13 +82,15 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication and Origin validation are covered by the SQLite/Laravel and MySQL 8.4 feature suites.
+Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication, Origin validation, tenant lifecycle and quota enforcement are covered by the SQLite/Laravel and MySQL 8.4 feature suites.
 
 
-Full GitHub Actions run 52954263102 (https://github.com/jintu2027/airphone/actions/runs/52954263102) passed all six jobs on commit 27808243fd233ab845517aea4a7e6b1f515ac9db: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three independent multi-process concurrency acceptance scenarios.
+Full GitHub Actions run 52956567170 (https://github.com/jintu2027/airphone/actions/runs/52956567170) passed all six jobs on commit 1ff11cd0e50e8d63a35cb1f71077a1bdcc47c610: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three independent multi-process concurrency acceptance scenarios.
 
-Both SQLite/Laravel and MySQL 8.4 suites passed 53 tests and 327 assertions. The MySQL 8.4 multi-process acceptance script uses separate child-process database connections to race two final-packet claimants, two automatic-packet schedulers against one authorization budget, and two Stripe webhook callbacks with distinct provider event IDs. Assertions verify one winning claim, no duplicate schedule run or Telegram outbox message, no budget overrun, and exactly one wallet credit/top-up ledger entry.
+Both SQLite/Laravel and MySQL 8.4 suites passed 61 tests and 374 assertions. MySQL multi-process acceptance passed for final-packet claim races, automatic schedule budget races and distinct Stripe webhook event replay races.
 
-The same CI run verifies the per-Bot/chat/Telegram-user slash-command limiter (10 commands per minute by default) against SQLite and MySQL. Rate-limited updates are acknowledged and marked processed; callback claims are excluded to avoid changing claimant fairness. This is CI acceptance, not a substitute for live Telegram/Stripe account acceptance or production load testing.
+Telegram slash-command throttling is configured at 10 commands per minute by default per Bot/chat/user; callback claims remain excluded to preserve fairness. Tenant suspension and restoration are audited; suspended tenants cannot create new packets, bind new groups or create/resume automatic schedules, while existing claims and owner refunds remain available. Existing automatic schedules are skipped during suspension and continue after restoration.
+
+Tenant resource quotas are configurable by platform administrators. Limits cover total Bot records, active groups, tenant admin accounts and active/paused automatic schedules. Quota changes are audited, and resource creation serializes on the tenant row to prevent concurrent quota overruns. All quotas default to unlimited until explicitly assigned; group-member counts, API volume and storage are not yet quota-metered.
 
 The audit-chain tamper test changes a deterministic event field; audit verification detects the altered event in the passing MySQL suite. The chain remains tamper-evident rather than immutable against a privileged database administrator; independent offsite/WORM checkpoints and restricted DB permissions remain production requirements.
