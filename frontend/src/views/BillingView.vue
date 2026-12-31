@@ -34,6 +34,36 @@ const usagePage = ref(1)
 const ledgerTotal = ref(0)
 const usageTotal = ref(0)
 const activeTab = ref('ledger')
+const topupDialog = ref(false)
+const topupAmount = ref('20.00')
+const topupLoading = ref(false)
+const topupIdempotencyKey = ref('')
+const canTopup = computed(() => Boolean(auth.user?.is_super_admin || auth.user?.permissions.includes('billing.manage')))
+
+function openTopup(): void {
+  topupAmount.value = '20.00'
+  topupIdempotencyKey.value = crypto.randomUUID()
+  topupDialog.value = true
+}
+
+async function createTopup(): Promise<void> {
+  if (!topupIdempotencyKey.value || !/^\d+(\.\d{1,2})?$/.test(topupAmount.value)) return
+  topupLoading.value = true
+  try {
+    const payload: Record<string, unknown> = { amount: topupAmount.value }
+    if (isSuperAdmin.value) payload.tenant_id = tenantId.value
+    const { data } = await api.post('/admin/billing/topups', payload, {
+      headers: { 'Idempotency-Key': topupIdempotencyKey.value },
+    })
+    topupDialog.value = false
+    window.location.assign(data.data.checkout_url as string)
+  } catch (error: unknown) {
+    const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message
+    ElMessage.error(message || '创建充值订单失败；如请求结果不确定，请保留本次页面并使用相同请求重试')
+  } finally {
+    topupLoading.value = false
+  }
+}
 
 async function load(): Promise<void> {
   if (isSuperAdmin.value && !tenantId.value) {
@@ -84,6 +114,7 @@ onMounted(async () => {
     <div class="heading-actions">
       <el-input-number v-if="isSuperAdmin" v-model="tenantId" :min="1" :precision="0" placeholder="租户 ID" controls-position="right" />
       <el-button v-if="isSuperAdmin" @click="router.push('/billing/plans')">套餐与费率</el-button>
+      <el-button v-if="canTopup && (!isSuperAdmin || tenantId)" type="primary" @click="openTopup">充值服务余额</el-button>
       <el-button v-if="isSuperAdmin" type="primary" @click="load">加载租户</el-button>
       <el-button @click="load">刷新</el-button>
     </div>
@@ -166,4 +197,17 @@ onMounted(async () => {
     </el-card>
   </template>
   <el-empty v-else-if="!loading" :description="isSuperAdmin ? '请输入租户 ID 并加载计费数据' : '暂无计费账户'" />
+
+  <el-dialog v-model="topupDialog" title="充值 SaaS 服务余额" width="min(460px, 94vw)">
+    <el-alert title="支付成功后，只有经过 Stripe 签名验证的 Webhook 才会增加服务余额。群内 U 不会因本次充值发生变化。" type="info" :closable="false" show-icon class="mb-20" />
+    <el-form label-position="top">
+      <el-form-item label="充值金额（USD）">
+        <el-input v-model="topupAmount" placeholder="最低 5.00，最高 10,000.00" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="topupDialog = false">取消</el-button>
+      <el-button type="primary" :loading="topupLoading" @click="createTopup">前往 Stripe 安全支付</el-button>
+    </template>
+  </el-dialog>
 </template>
