@@ -96,7 +96,21 @@ final class ServiceBillingController extends Controller
         $tenantId = $this->tenantId($request);
 
         try {
-            $result = $credits->retryInsufficientUsage($tenantId, $eventId);
+            $result = DB::transaction(function () use ($credits, $tenantId, $eventId, $request): array {
+                $result = $credits->retryInsufficientUsage($tenantId, $eventId);
+                if ($result['status'] === 'charged') {
+                    app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                        $tenantId,
+                        (int) $request->user()->id,
+                        'billing.usage_retry_charged',
+                        'service_usage_event',
+                        (string) $eventId,
+                        ['amount' => $result['amount'] ?? null, 'status' => $result['status']],
+                    );
+                }
+
+                return $result;
+            }, 3);
         } catch (RuntimeException $exception) {
             $status = $exception->getMessage() === 'Usage event does not exist.' ? 404 : 422;
 
