@@ -1,27 +1,47 @@
 # Implementation status
 
-This branch contains only the minimal project bootstrap layer. It is not a completed SaaS application.
+Last updated: 2026-12-31
 
-- [x] Repository bootstrap documentation and ignore rules
-- [x] Local MySQL and Redis Compose services
-- [x] Windows and Unix bootstrap scripts for Laravel 12 and Vue 3 + TypeScript
-- [ ] Laravel tenant authentication and authorization
-- [ ] Telegram bot registration and webhook verification
-- [ ] Group and member binding
-- [ ] Internal U ledger
-- [ ] Red packet creation, claim, settlement, expiry and refund
-- [ ] SaaS subscription, top-up and usage billing
-- [ ] Admin and tenant web consoles
-- [ ] Automated tests, CI and production deployment
+## Implemented in bootstrap/minimal
 
-## Accounting boundary
+- [x] Repository bootstrap docs and ignore rules
+- [x] PHP 8.3 Apache API container and JSON front controller
+- [x] MySQL 8.4 schema for tenants, Telegram bots, per-chat U wallets, packets, claims, ledger entries and Telegram update deduplication
+- [x] Telegram webhook path-secret and header-secret validation
+- [x] Encrypted Telegram Bot token storage (sodium secretbox)
+- [x] CLI bot provisioning with Telegram getMe/setWebhook
+- [x] /start, /balance and /redpacket amount count commands
+- [x] Inline-button claim callback
+- [x] Transactional wallet freeze and claim settlement with row locks and idempotent ledger keys
+- [x] Operator-only CLI U credit tool with ledger entry
+- [x] Docker Compose, private MySQL/Redis network and Caddy automatic HTTPS
+- [x] Ubuntu deployment guide
+- [x] PHP syntax and container build CI workflow (workflow committed; execution result pending)
 
-The in-product U balance is an internal ledger unit only. It is not USDT, does not represent a withdrawable asset, and must never be mixed with SaaS service-credit balances.
+## Not implemented — required before calling this a complete SaaS
 
-All monetary values must use fixed-precision decimal arithmetic. Balance changes must be recorded through an immutable ledger with idempotency and database transaction/locking controls.
+- [ ] Tenant/admin web console, authentication, RBAC and MFA
+- [ ] Tenant resource isolation policies and admin audit trail
+- [ ] Verified group/member binding and user identity lifecycle
+- [ ] Payment provider integration, SaaS service-credit wallet, subscription and metered billing
+- [ ] Automated red packets, budgets, reservations and scheduler
+- [ ] Expiry, cancellation and refund workflows
+- [ ] Smallest-claimant next-round selection and tie-breaking
+- [ ] Telegram API outbox/retry/unknown-state recovery
+- [ ] Webhook update processing state machine and replay recovery
+- [ ] Rate limiting, abuse controls, monitoring and alerting
+- [ ] Automated integration, concurrency, reconciliation and restore tests
+- [ ] Backup automation, PITR and disaster recovery drill
+- [ ] Production secrets rotation and independent security review
 
-## Bootstrap
+## Accounting invariants
 
-Run scripts/bootstrap.ps1 on Windows PowerShell, or bash scripts/bootstrap.sh on macOS/Linux. Requirements: PHP 8.3+, Composer 2, Node.js 20+, npm. Docker Compose provides local MySQL and Redis.
+- U is an internal group ledger unit only; it is not USDT, not redeemable and not withdrawable.
+- Group U balances and SaaS service credits are separate ledgers and must never be transferred between one another.
+- Amounts use DECIMAL(20,4); do not use floating-point arithmetic.
+- Wallet mutations are transactional and ledgered.
+- Never commit .env, Bot tokens, payment credentials or private keys.
 
-Never commit .env, real Telegram tokens, payment credentials, private keys, or production secrets.
+## Verification status
+
+Code was committed to GitHub, but no server deployment, live Telegram webhook test, MySQL concurrency test, Docker runtime test or production security audit has been performed in this session. Do not interpret a passing PHP lint/container build as full business acceptance.
