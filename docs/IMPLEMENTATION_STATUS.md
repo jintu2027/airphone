@@ -8,6 +8,7 @@ Last updated: 2026-12-31
 - [x] PHP 8.3 Apache API container and JSON front controller
 - [x] MySQL 8.4 schema for tenants, Telegram bots, per-chat U wallets, packets, claims, ledger entries and Telegram update deduplication
 - [x] Telegram webhook path-secret and header-secret validation
+- [x] Telegram group binding restricted to group owner/admin via /bind
 - [x] Encrypted Telegram Bot token storage (sodium secretbox)
 - [x] CLI bot provisioning with Telegram getMe/setWebhook
 - [x] /start, /balance and /redpacket amount count commands
@@ -16,6 +17,7 @@ Last updated: 2026-12-31
 - [x] Operator-only CLI U credit tool with ledger entry
 - [x] Docker Compose, private MySQL/Redis network and Caddy automatic HTTPS
 - [x] Ubuntu deployment guide
+- [x] Compressed MySQL backup script (offsite encryption/retention still manual)
 - [x] PHP syntax and container build CI workflow (workflow committed; execution result pending)
 
 ## Not implemented — required before calling this a complete SaaS
