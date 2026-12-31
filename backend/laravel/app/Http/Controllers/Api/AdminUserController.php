@@ -80,6 +80,15 @@ final class AdminUserController extends Controller
                 ]);
             }
 
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId,
+                (int) $request->user()->id,
+                'admin.created',
+                'admin_user',
+                (string) $adminId,
+                ['name' => trim((string) $request->input('name')), 'email' => mb_strtolower(trim((string) $request->input('email'))), 'role_ids' => $roleIds],
+            );
+
             return $adminId;
         });
 
@@ -129,6 +138,15 @@ final class AdminUserController extends Controller
                     ->where('tokenable_id', $adminId)
                     ->delete();
             }
+
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId,
+                (int) $request->user()->id,
+                $request->boolean('is_active') ? 'admin.activated' : 'admin.disabled',
+                'admin_user',
+                (string) $adminId,
+                ['previous_is_active' => (bool) $target->is_active, 'new_is_active' => $request->boolean('is_active')],
+            );
         });
 
         return response()->json(['message' => $request->boolean('is_active') ? '管理员已启用。' : '管理员已停用，现有登录令牌已撤销。']);
@@ -158,7 +176,8 @@ final class AdminUserController extends Controller
             return response()->json(['message' => '角色不存在、超出当前租户范围或不可分配。'], 422);
         }
 
-        DB::transaction(function () use ($adminId, $tenantId, $roleIds): void {
+        DB::transaction(function () use ($adminId, $tenantId, $roleIds, $request): void {
+            $beforeRoleIds = DB::table('admin_user_roles')->where('admin_user_id', $adminId)->where('tenant_id', $tenantId)->pluck('role_id')->map(fn ($id): int => (int) $id)->all();
             DB::table('admin_user_roles')->where('admin_user_id', $adminId)->where('tenant_id', $tenantId)->delete();
             foreach ($roleIds as $roleId) {
                 DB::table('admin_user_roles')->insert([
@@ -167,6 +186,14 @@ final class AdminUserController extends Controller
                     'tenant_id' => $tenantId,
                 ]);
             }
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                $tenantId,
+                (int) $request->user()->id,
+                'admin.roles_updated',
+                'admin_user',
+                (string) $adminId,
+                ['before_role_ids' => $beforeRoleIds, 'after_role_ids' => $roleIds],
+            );
         });
 
         return response()->json(['message' => '管理员角色已更新。', 'role_ids' => $roleIds]);
