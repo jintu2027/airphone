@@ -45,7 +45,7 @@ final class RedPacketService {
         } else {
             try {
                 $this->db->beginTransaction();
-            } catch (\\PDOException $exception) {
+            } catch (\PDOException $exception) {
                 if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
                     throw $exception;
                 }
