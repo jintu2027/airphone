@@ -35,6 +35,9 @@ onMounted(async () => {
       await router.replace('/login')
     }
   }
+  if (auth.user && !auth.user.mfa_enabled && route.path !== '/security') {
+    await router.replace('/security')
+  }
 })
 
 async function logout(): Promise<void> {
