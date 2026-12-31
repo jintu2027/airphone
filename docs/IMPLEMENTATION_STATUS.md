@@ -34,7 +34,8 @@ Last updated: 2026-12-31
 - [ ] Tenant subscription, payment provider integration, SaaS service-credit wallet and metered billing (kept separate from group U)
 - [ ] Verified group/member binding and user identity lifecycle beyond the current /bind check
 - [ ] Automated red packets, user consent, budgets, reservations and scheduler
-- [ ] Packet cancellation and manual refund workflows
+- [x] Sender cancellation and unclaimed-balance refund for active packets
+- [ ] Admin-initiated manual adjustment/refund workflow with dual control
 - [ ] Admin-facing outbox unknown/failed reconciliation and safe manual resend controls
 - [ ] Rate limiting, abuse controls, monitoring and alerting
 - [ ] Automated database integration, concurrency, ledger reconciliation and restore tests
@@ -53,4 +54,4 @@ Last updated: 2026-12-31
 
 ## Verification status
 
-The latest workflow for commit `f1f5cccde25c` completed successfully: PHP lint, red-packet amount/split unit tests and Docker image build. This does not prove a live Compose deployment, MySQL integration/concurrency behavior, real Telegram webhook delivery or production readiness. No server deployment or live Bot acceptance test has been performed in this session.
+The latest workflow for commit `819fe04f4b06` completed successfully: PHP lint, red-packet amount/split unit tests and Docker image build. This does not prove a live Compose deployment, MySQL integration/concurrency behavior, real Telegram webhook delivery or production readiness. No server deployment or live Bot acceptance test has been performed in this session.
