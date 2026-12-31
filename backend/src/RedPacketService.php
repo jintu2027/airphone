@@ -39,14 +39,29 @@ final class RedPacketService {
         // Allow an outer service transaction to atomically combine packet creation
         // with automatic-packet budget reservation and Outbox insertion.
         $ownsTransaction = !$this->db->inTransaction();
-        if ($ownsTransaction) $this->db->beginTransaction();
+        $usesSavepoint = !$ownsTransaction;
+        if ($usesSavepoint) {
+            $this->db->exec('SAVEPOINT red_packet_create');
+        } else {
+            try {
+                $this->db->beginTransaction();
+            } catch (\\PDOException $exception) {
+                if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+                    throw $exception;
+                }
+                $this->db->exec('SAVEPOINT red_packet_create');
+                $usesSavepoint = true;
+                $ownsTransaction = false;
+            }
+        }
         try {
             if ($idempotencyKey !== null) {
                 $q=$this->db->prepare('SELECT id FROM red_packets WHERE tenant_id=? AND idempotency_key=? LIMIT 1');
                 $q->execute([$tenantId,$idempotencyKey]);
                 $existing=$q->fetch();
                 if ($existing) {
-                    if ($ownsTransaction) $this->db->commit();
+                    if ($usesSavepoint) $this->db->exec('RELEASE SAVEPOINT red_packet_create');
+                    elseif ($ownsTransaction) $this->db->commit();
                     return (int)$existing['id'];
                 }
             }
@@ -69,10 +84,16 @@ final class RedPacketService {
             $q->execute([$this->decimal($total),$this->decimal($total),$wallet['id']]);
             $this->ledger($tenantId,(int)$wallet['id'],'redpacket_freeze',-$total,$total,'redpacket',$packetId,'freeze:'.$packetId);
 
-            if ($ownsTransaction) $this->db->commit();
+            if ($usesSavepoint) $this->db->exec('RELEASE SAVEPOINT red_packet_create');
+            elseif ($ownsTransaction) $this->db->commit();
             return $packetId;
         } catch (\Throwable $e) {
-            if ($ownsTransaction && $this->db->inTransaction()) $this->db->rollBack();
+            if ($usesSavepoint) {
+                $this->db->exec('ROLLBACK TO SAVEPOINT red_packet_create');
+                $this->db->exec('RELEASE SAVEPOINT red_packet_create');
+            } elseif ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }
