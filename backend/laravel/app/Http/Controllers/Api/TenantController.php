@@ -182,6 +182,14 @@ class TenantController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            app(\App\Services\LedgerAdjustmentService::class)->recordAuditEvent(
+                (int) $tenant->id,
+                (int) $request->user()->id,
+                'tenant.created',
+                'tenant',
+                (string) $tenant->id,
+                ['name' => $tenant->name, 'status' => 'active'],
+            );
 
             return $tenant;
         });
