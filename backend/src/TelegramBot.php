@@ -9,7 +9,11 @@ final class TelegramBot {
     private ?int $activeUpdateId = null;
     private int $outboxSequence = 0;
 
-    public function __construct(private PDO $db, private array $bot) {}
+    private RedPacketService $redPackets;
+
+    public function __construct(private PDO $db, private array $bot, ?RedPacketService $redPackets = null) {
+        $this->redPackets = $redPackets ?? new RedPacketService($db);
+    }
 
     public static function authenticateWebhook(PDO $db, string $pathSecret, string $headerSecret): array {
         if ($headerSecret === '') throw new RuntimeException('Missing Telegram webhook secret');
@@ -90,7 +94,7 @@ final class TelegramBot {
                 }
                 try {
                     $key='telegram:'.$this->bot['id'].':update:'.$updateId;
-                    $id=(new RedPacketService($this->db))->create((int)$this->bot['tenant_id'],$chatId,$userId,$matches[1],(int)$matches[2],$key);
+                    $id=$this->redPackets->create((int)$this->bot['tenant_id'],$chatId,$userId,$matches[1],(int)$matches[2],$key);
                     $keyboard=['inline_keyboard'=>[[['text'=>'🧧 领取红包','callback_data'=>'claim:'.$id]]]];
                     $this->send($chatId,'🧧 红包已发出！金额 '.$matches[1].' U，'.$matches[2].' 份。',['reply_markup'=>$keyboard]);
                 } catch (\Throwable $e) {
@@ -102,7 +106,7 @@ final class TelegramBot {
                     return;
                 }
                 try {
-                    $result=(new RedPacketService($this->db))->cancel((int)$this->bot['tenant_id'],(int)$matches[1],$chatId,$userId);
+                    $result=$this->redPackets->cancel((int)$this->bot['tenant_id'],(int)$matches[1],$chatId,$userId);
                     [$state,$refund]=explode(':',$result,2);
                     $message=$state==='expired'?'红包已过期，未领取余额已退回：':'红包已撤销，未领取余额已退回：';
                     $this->send($chatId,$message.$refund.' U');
@@ -119,7 +123,7 @@ final class TelegramBot {
             $userId=(string)($c['from']['id'] ?? '');
             if (preg_match('/^claim:([0-9]+)$/',$data,$m) && $chatId!=='' && $userId!=='' && $this->groupBound($chatId)) {
                 try {
-                    $amount=(new RedPacketService($this->db))->claim((int)$this->bot['tenant_id'],(int)$m[1],$chatId,$userId);
+                    $amount=$this->redPackets->claim((int)$this->bot['tenant_id'],(int)$m[1],$chatId,$userId);
                     $this->answerCallback((string)$c['id'],'领取成功：'.$amount.' U');
                     $this->send($chatId,'🎉 领取成功，获得 '.$amount.' U');
                 } catch (\Throwable $e) {
