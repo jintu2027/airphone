@@ -19,7 +19,7 @@ const saving = ref(false)
 const dialogVisible = ref(false)
 const botToken = ref('')
 const tenantId = ref<number | undefined>()
-const canManage = computed(() => Boolean(auth.user?.is_super_admin || auth.user?.tenant_id))
+const canManage = computed(() => Boolean(auth.user?.is_super_admin || auth.user?.permissions.includes('bots.manage')))
 
 async function loadBots(): Promise<void> {
   loading.value = true
@@ -46,7 +46,7 @@ async function provisionBot(): Promise<void> {
   saving.value = true
   try {
     const payload: { bot_token: string; tenant_id?: number } = { bot_token: botToken.value.trim() }
-    if (auth.user?.is_super_admin) payload.tenant_id = tenantId.value
+    if (auth.user?.is_super_admin) payload.tenant_id = tenantId.value as number
     const { data } = await api.post('/admin/bots', payload)
     ElMessage.success(`@${data.data.bot_username} 已完成 Webhook 配置`)
     botToken.value = ''
@@ -101,7 +101,7 @@ onMounted(loadBots)
       <el-table-column prop="id" label="Bot ID" width="100" />
       <el-table-column prop="tenant_id" label="租户 ID" width="110" />
       <el-table-column label="机器人" min-width="190">
-        <template #default="{ row }">@{{ row.bot_username }}</template>
+        <template #default="{ row }">{{ '@' + row.bot_username }}</template>
       </el-table-column>
       <el-table-column label="状态" width="130">
         <template #default="{ row }">
