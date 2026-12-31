@@ -29,6 +29,8 @@ jobs:
         run: bash deploy/tests/backup-mysql-test.sh
       - name: Restore guard and pre-restore backup test
         run: bash deploy/tests/restore-mysql-test.sh
+      - name: Deployment preflight validation test
+        run: bash deploy/tests/preflight-test.sh
 
   container-build:
     runs-on: ubuntu-latest
