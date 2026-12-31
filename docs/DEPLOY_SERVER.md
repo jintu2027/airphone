@@ -14,13 +14,22 @@ cd airphone
 cp .env.example .env
 ```
 
-Set `DOMAIN`, database passwords, and an independent `APP_ENCRYPTION_KEY`. Generate separate secrets:
+Set `DOMAIN`, database passwords, and an independent `APP_ENCRYPTION_KEY`. Use different random values for the application encryption key, database user password and MySQL root password. Generate separate secrets:
 
 ```bash
 openssl rand -hex 32
 ```
 
-Keep `.env` private. Never commit Bot tokens, database passwords, application keys or payment credentials.
+Keep `.env` private (`chmod 600 .env`). Never commit Bot tokens, database passwords, application keys or payment credentials. Before starting services, run the deployment preflight checks:
+
+```bash
+chmod 600 .env
+bash deploy/preflight.sh
+# Also validate the Laravel preview profile if it will be enabled:
+bash deploy/preflight.sh --with-laravel
+```
+
+The preflight rejects placeholder/weak secrets, reused DB passwords, unsafe `.env` permissions, incomplete Stripe key pairs and missing Laravel keys when `--with-laravel` is selected. It runs `docker compose config --quiet` only; it does not start containers, migrate the database or contact Telegram/Stripe.
 
 ## 3. Start the Pilot stack
 
@@ -137,7 +146,7 @@ npm install
 npm run build
 ```
 
-The build output is `frontend/dist`. This repository does not yet publish the frontend or proxy the Laravel API through Caddy. Do not expose the preview port publicly or treat the UI as a production admin console. Admin API authentication now uses an encrypted HttpOnly cookie and origin checks; the bearer token is not exposed to JavaScript. The UI/API are still not publicly routed. Complete mandatory MFA enrollment, production routing, CSP/security review and live acceptance before public launch.
+The build output is `frontend/dist`. This repository does not yet publish the frontend or proxy the Laravel admin API through Caddy. Do not expose the preview port publicly or treat the UI as a production admin console. Admin API authentication now uses an encrypted HttpOnly cookie and origin checks; the bearer token is not exposed to JavaScript. The UI/API are still not publicly routed. Complete mandatory MFA enrollment, production routing, CSP/security review and live acceptance before public launch.
 
 ## 7. Packet expiry and Outbox operations
 
@@ -201,6 +210,6 @@ This is an application rollback only. Do not assume a previous application versi
 
 ## Current limitations
 
-This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production rollout verification of mandatory MFA and RBAC, full historical Telegram member-roster backfill, live Stripe test-mode acceptance and a separately approved refund/dispute workflow, live Telegram group acceptance, full Outbox reconciliation/manual-resend UI, immutable/offsite-anchored audit retention, encrypted offsite backup restore/PITR, security review and a tested deployment/rollback plan.
+This remains a development/Pilot system, not the complete multi-tenant SaaS product. Outstanding work includes production rollout verification of mandatory MFA and RBAC, full historical Telegram member-roster backfill, live Stripe test-mode acceptance and a separately approved refund/dispute workflow, live Telegram group acceptance, live Outbox delivery reconciliation in production, immutable/offsite-anchored audit retention, encrypted offsite backup restore/PITR, security review and a tested deployment/rollback plan.
 
 U is an internal group ledger unit only. It is not USDT, redeemable or withdrawable. Do not use this system to custody or transfer real funds.
