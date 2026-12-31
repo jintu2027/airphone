@@ -35,7 +35,7 @@ final class TelegramBot {
             $this->processUpdate($update,$updateId);
             $q=$this->db->prepare("UPDATE telegram_updates SET status='processed',processed_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),last_error=NULL WHERE bot_id=? AND update_id=? AND status='processing'");
             $q->execute([$botId,$updateId]);
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             $message=substr($e->getMessage(),0,1000);
             $q=$this->db->prepare("UPDATE telegram_updates SET status='failed',last_error=?,updated_at=UTC_TIMESTAMP() WHERE bot_id=? AND update_id=? AND status='processing'");
             $q->execute([$message,$botId,$updateId]);
@@ -66,7 +66,7 @@ final class TelegramBot {
                     }
                 }
             } elseif (preg_match('/^\\/start(?:@\\w+)?$/i',$text)) {
-                $this->send($chatId,"欢迎使用群红包机器人。\\n/bind 绑定群组（群管理员执行）\\n/balance 查看U余额\\n/redpacket 金额 份数 发起红包");
+                $this->send($chatId,"欢迎使用群红包机器人。\n/bind 绑定群组（群管理员执行）\n/balance 查看U余额\n/redpacket 金额 份数 发起红包");
             } elseif (preg_match('/^\\/balance(?:@\\w+)?$/i',$text)) {
                 if (!$this->groupBound($chatId)) {
                     $this->send($chatId,'请先由群管理员在群内执行 /bind。');
@@ -74,7 +74,7 @@ final class TelegramBot {
                 }
                 $q=$this->db->prepare('SELECT available,frozen FROM user_wallets WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?');
                 $q->execute([(int)$this->bot['tenant_id'],$chatId,$userId]); $w=$q->fetch();
-                $this->send($chatId,"可用U：".($w['available'] ?? '0.0000')."\\n冻结U：".($w['frozen'] ?? '0.0000'));
+                $this->send($chatId,"可用U：".($w['available'] ?? '0.0000')."\n冻结U：".($w['frozen'] ?? '0.0000'));
             } elseif (preg_match('/^\\/redpacket(?:@\\w+)?\\s+([0-9]+(?:\\.[0-9]{1,4})?)\\s+([0-9]{1,3})$/i',$text,$matches)) {
                 if (!$this->groupBound($chatId)) {
                     $this->send($chatId,'请先由群管理员在群内执行 /bind。');
@@ -85,7 +85,7 @@ final class TelegramBot {
                     $id=(new RedPacketService($this->db))->create((int)$this->bot['tenant_id'],$chatId,$userId,$matches[1],(int)$matches[2],$key);
                     $keyboard=['inline_keyboard'=>[[['text'=>'🧧 领取红包','callback_data'=>'claim:'.$id]]]];
                     $this->send($chatId,'🧧 红包已发出！金额 '.$matches[1].' U，'.$matches[2].' 份。',['reply_markup'=>$keyboard]);
-                } catch (\\Throwable $e) {
+                } catch (\Throwable $e) {
                     $this->send($chatId,$e->getMessage());
                 }
             }
@@ -101,7 +101,7 @@ final class TelegramBot {
                     $amount=(new RedPacketService($this->db))->claim((int)$this->bot['tenant_id'],(int)$m[1],$chatId,$userId);
                     $this->answerCallback((string)$c['id'],'领取成功：'.$amount.' U');
                     $this->send($chatId,'🎉 领取成功，获得 '.$amount.' U');
-                } catch (\\Throwable $e) {
+                } catch (\Throwable $e) {
                     $this->answerCallback((string)$c['id'],$e->getMessage());
                 }
             }
