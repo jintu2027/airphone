@@ -32,7 +32,7 @@ docker compose up -d --build
 
 ## 本地初始化脚本
 
-Windows：`scripts/bootstrap.ps1`；macOS/Linux：`bash scripts/bootstrap.sh`。这些脚本用于后续 Laravel/Vue 开发环境初始化，与当前 PHP API pilot runtime 是两个不同的初始化路径；部署服务器请按 DEPLOY_SERVER.md 操作。
+Windows：`scripts/bootstrap.ps1`；macOS/Linux：`bash scripts/bootstrap.sh`。这些脚本仅初始化 Vue 3 + TypeScript 管理端开发环境。当前 API 是轻量 PHP 8.3 + PDO pilot 服务，不是 Laravel 12；部署服务器请按 DEPLOY_SERVER.md 操作。
 
 ## 账务边界
 
