@@ -33,7 +33,7 @@ final class AutoRedPacketService
         $group = $this->group($tenantId, $chatId);
         if (!$group) throw new RuntimeException('群组未绑定或已停用，无法授权自动红包。');
 
-        $this->db->beginTransaction();
+        $this->beginUnit();
         try {
             $lock = $this->lockClause();
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lock);
@@ -53,25 +53,25 @@ final class AutoRedPacketService
                 $q->execute([$tenantId,$chatId,$userId,$this->decimal($single),$this->decimal($daily),$this->decimal($total),$today,$timezone]);
             }
 
-            $this->db->commit();
+            $this->commitUnit();
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
 
     public function revoke(int $tenantId, string $chatId, string $userId): void
     {
-        $this->db->beginTransaction();
+        $this->beginUnit();
         try {
             $now = $this->nowExpression();
             $q = $this->db->prepare("UPDATE auto_red_packet_authorizations SET status='revoked',revoked_at={$now},updated_at={$now} WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?");
             $q->execute([$tenantId,$chatId,$userId]);
             $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='cancelled',updated_at={$now} WHERE tenant_id=? AND chat_id=? AND owner_telegram_user_id=? AND status IN ('active','paused')");
             $q->execute([$tenantId,$chatId,$userId]);
-            $this->db->commit();
+            $this->commitUnit();
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
@@ -93,7 +93,7 @@ final class AutoRedPacketService
             throw new RuntimeException('间隔必须为1至1440分钟，有效期为1至720小时，且有效期不能短于首次间隔。');
         }
 
-        $this->db->beginTransaction();
+        $this->beginUnit();
         try {
             $lock = $this->lockClause();
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_authorizations WHERE tenant_id=? AND chat_id=? AND telegram_user_id=?'.$lock);
@@ -115,18 +115,18 @@ final class AutoRedPacketService
             $q = $this->db->prepare('INSERT INTO auto_red_packet_schedules (tenant_id,group_id,bot_id,chat_id,owner_telegram_user_id,amount,total_count,interval_minutes,timezone,next_run_at,expires_at,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,\'active\','.$this->nowExpression().','.$this->nowExpression().')');
             $q->execute([$tenantId,$group['id'],$group['bot_id'],$chatId,$userId,$this->decimal($amountUnits),$count,$intervalMinutes,$authorization['timezone'],$next->format('Y-m-d H:i:s'),$expires->format('Y-m-d H:i:s')]);
             $scheduleId = (int) $this->db->lastInsertId();
-            $this->db->commit();
+            $this->commitUnit();
 
             return $scheduleId;
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
 
     public function resume(int $tenantId, int $scheduleId): void
     {
-        $this->db->beginTransaction();
+        $this->beginUnit();
         try {
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_schedules WHERE id=? AND tenant_id=?'.$this->lockClause());
             $q->execute([$scheduleId,$tenantId]);
@@ -142,9 +142,9 @@ final class AutoRedPacketService
             $now = $this->nowExpression();
             $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='active',next_run_at=?,last_error=NULL,updated_at={$now} WHERE id=?");
             $q->execute([$next->format('Y-m-d H:i:s'),$scheduleId]);
-            $this->db->commit();
+            $this->commitUnit();
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
@@ -169,27 +169,27 @@ final class AutoRedPacketService
 
     private function runOne(int $scheduleId): bool
     {
-        $this->db->beginTransaction();
+        $this->beginUnit();
         try {
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_schedules WHERE id=?'.$this->lockClause());
             $q->execute([$scheduleId]);
             $schedule = $q->fetch();
             if (!$schedule || $schedule['status'] !== 'active') {
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
 
             $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $scheduledAt = (string) $schedule['next_run_at'];
             if (new DateTimeImmutable($scheduledAt, new DateTimeZone('UTC')) > $nowUtc) {
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
             $expiresAt = new DateTimeImmutable((string) $schedule['expires_at'], new DateTimeZone('UTC'));
             if ($expiresAt <= $nowUtc) {
                 $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='completed',updated_at=".$this->nowExpression().' WHERE id=?');
                 $q->execute([$scheduleId]);
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
 
@@ -199,7 +199,7 @@ final class AutoRedPacketService
             if (!$authorization || $authorization['status'] !== 'active') {
                 $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='cancelled',last_error='authorization revoked',updated_at=".$this->nowExpression().' WHERE id=?');
                 $q->execute([$scheduleId]);
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
 
@@ -215,13 +215,13 @@ final class AutoRedPacketService
             if ($amount > $singleLimit) {
                 $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='paused',last_error='single packet limit reduced below scheduled amount',updated_at=".$this->nowExpression().' WHERE id=?');
                 $q->execute([$scheduleId]);
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
             if ($totalSpent + $amount > $totalBudget) {
                 $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='budget_exhausted',last_error='total budget exhausted',updated_at=".$this->nowExpression().' WHERE id=?');
                 $q->execute([$scheduleId]);
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
             if ($dailySpent + $amount > $dailyBudget) {
@@ -232,7 +232,7 @@ final class AutoRedPacketService
                 $q->execute([$this->decimal($dailySpent),$today,$authorization['id']]);
                 $q = $this->db->prepare('UPDATE auto_red_packet_schedules SET next_run_at=?,updated_at='.$this->nowExpression().' WHERE id=?');
                 $q->execute([$nextDay->format('Y-m-d H:i:s'),$scheduleId]);
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
 
@@ -241,7 +241,7 @@ final class AutoRedPacketService
             $q->execute([$scheduleId,$runKey]);
             $existingRun = $q->fetch();
             if ($existingRun && $existingRun['status'] === 'completed') {
-                $this->db->commit();
+                $this->commitUnit();
                 return false;
             }
 
@@ -279,25 +279,25 @@ final class AutoRedPacketService
 
             $q = $this->db->prepare('UPDATE auto_red_packet_runs SET packet_id=?,status=\'completed\',finished_at='.$this->nowExpression().' WHERE id=?');
             $q->execute([$packetId,$runId]);
-            $this->db->commit();
+            $this->commitUnit();
 
             return true;
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($this->db->inTransaction()) $this->rollbackUnit();
             throw $exception;
         }
     }
 
     private function recordFailure(int $scheduleId, string $error): void
     {
-        if ($this->db->inTransaction()) $this->db->rollBack();
-        $this->db->beginTransaction();
+        if ($this->db->inTransaction()) $this->rollbackUnit();
+        $this->beginUnit();
         try {
             $q = $this->db->prepare('SELECT * FROM auto_red_packet_schedules WHERE id=?'.$this->lockClause());
             $q->execute([$scheduleId]);
             $schedule = $q->fetch();
             if (!$schedule || $schedule['status'] !== 'active') {
-                $this->db->commit();
+                $this->commitUnit();
                 return;
             }
 
@@ -307,9 +307,9 @@ final class AutoRedPacketService
             $q->execute([$scheduleId,$schedule['tenant_id'],$runKey,$schedule['amount'],$schedule['total_count'],substr($error,0,1000)]);
             $q = $this->db->prepare("UPDATE auto_red_packet_schedules SET status='paused',last_error=?,updated_at=".$this->nowExpression().' WHERE id=?');
             $q->execute([substr($error,0,1000),$scheduleId]);
-            $this->db->commit();
+            $this->commitUnit();
         } catch (Throwable) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($this->db->inTransaction()) $this->rollbackUnit();
         }
     }
 
@@ -349,6 +349,63 @@ final class AutoRedPacketService
         $this->assertTimezone($timezone);
 
         return (new DateTimeImmutable('now', new DateTimeZone($timezone)))->format('Y-m-d');
+    }
+
+    /**
+     * Support both standalone PDO use and Laravel-managed outer transactions.
+     * SQLite can report no active transaction for a transaction started by the
+     * framework in some test/runtime configurations; in that case SAVEPOINT
+     * is the safe nested-transaction primitive.
+     */
+    private bool $unitUsesSavepoint = false;
+
+    private function beginUnit(): void
+    {
+        if ($this->db->inTransaction()) {
+            $this->db->exec('SAVEPOINT auto_red_packet_unit');
+            $this->unitUsesSavepoint = true;
+
+            return;
+        }
+
+        try {
+            $this->db->beginTransaction();
+            $this->unitUsesSavepoint = false;
+        } catch (\\PDOException $exception) {
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+                throw $exception;
+            }
+
+            $this->db->exec('SAVEPOINT auto_red_packet_unit');
+            $this->unitUsesSavepoint = true;
+        }
+    }
+
+    private function commitUnit(): void
+    {
+        if ($this->unitUsesSavepoint) {
+            $this->db->exec('RELEASE SAVEPOINT auto_red_packet_unit');
+            $this->unitUsesSavepoint = false;
+
+            return;
+        }
+
+        $this->db->commit();
+    }
+
+    private function rollbackUnit(): void
+    {
+        if ($this->unitUsesSavepoint) {
+            $this->db->exec('ROLLBACK TO SAVEPOINT auto_red_packet_unit');
+            $this->db->exec('RELEASE SAVEPOINT auto_red_packet_unit');
+            $this->unitUsesSavepoint = false;
+
+            return;
+        }
+
+        if ($this->db->inTransaction()) {
+            $this->db->rollBack();
+        }
     }
 
     private function nowExpression(): string
