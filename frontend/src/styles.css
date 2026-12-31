@@ -101,3 +101,13 @@ h1 { margin: 0; color: #172235; font-size: 25px; font-weight: 700; }
 .amount-positive { color: #16835d; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .billing-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .billing-cards { grid-template-columns: 1fr; } }
+
+.plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.plan-card { min-width: 0; }
+.plan-header, .plan-rates-heading, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plan-description { min-height: 38px; margin: 14px 0; color: #7b8798; font-size: 13px; }
+.plan-rates-heading { margin: 12px 0 8px; color: #33435b; font-size: 13px; }
+.plan-footer { display: flex; justify-content: flex-end; padding-top: 10px; }
+.assign-toolbar { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.plan-select { width: 260px; }
+@media (max-width: 760px) { .plan-grid { grid-template-columns: 1fr; } .assign-toolbar { flex-wrap: wrap; } .plan-select { flex: 1; min-width: 180px; } }
