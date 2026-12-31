@@ -56,7 +56,7 @@ docker compose build
 ## Backup and recovery
 
 - Backup output is published only after the dump stream succeeds, the gzip file is non-empty, and `gzip -t` passes.
-- CI runs a mocked backup test that verifies a successful archive can be decompressed and that a failed dump leaves no published partial archive.
+- CI runs a mocked backup test that verifies a successful archive can be decompressed and that a failed dump leaves no published partial archive. It also exercises restore confirmation refusal, invalid-gzip refusal, pre-restore backup creation and the mocked import stream.
 - Copy encrypted backups to separate off-site storage and periodically perform a restore against a disposable database.
 - Keep application writers stopped during restore; complete schema/version checks and read-only reconciliation before restarting them.
 

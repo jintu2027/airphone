@@ -65,7 +65,7 @@ Last updated: 2026-12-31
 - [x] MySQL 8.4 feature/integration suite plus independent multi-process acceptance (current test counts are reported by CI)
 - [x] MySQL 8.4 multi-process concurrency acceptance: final packet claims, automatic budget reservations and distinct Stripe webhook event replays (see docs/CONCURRENCY_TESTS.md)
 - [x] Automatic packet budget/concurrency acceptance against MySQL 8.4; [ ] live Telegram group acceptance with a real Bot
-- [x] Local MySQL backup publishes atomically only after successful dump and gzip integrity verification; CI tests partial-failure cleanup\n- [ ] Encrypted offsite backups, staging restore drill, retention policy and point-in-time recovery
+- [x] Local MySQL backup publishes atomically only after successful dump and gzip integrity verification; CI tests partial-failure cleanup, restore confirmation guards, invalid archives and pre-restore backup creation\n- [ ] Encrypted offsite backups, staging restore drill, retention policy and point-in-time recovery
 - [ ] Security review, secrets rotation, production deployment/rollback and live Telegram acceptance
 - [ ] Public frontend/API routing, secure session configuration and production monitoring
 
@@ -85,9 +85,7 @@ Last updated: 2026-12-31
 Latest verification is tracked by the GitHub Actions workflow on bootstrap/minimal; do not treat an in-progress or failed MySQL job as a completed acceptance run. The audit-chain implementation is tamper-evident, not DBA-immutable. Cookie authentication, Origin validation, tenant lifecycle and quota enforcement are covered by the SQLite/Laravel and MySQL 8.4 feature suites.
 
 
-Full GitHub Actions run 52959061325 (https://github.com/jintu2027/airphone/actions/runs/52959061325) passed all six jobs on commit f6b243287ad99b27aa4cc48b30efdd69e8b13792: PHP syntax/unit checks, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and the three independent multi-process concurrency acceptance scenarios.
-
-Both SQLite/Laravel and MySQL 8.4 suites passed 65 tests and 399 assertions. MySQL multi-process acceptance passed for final-packet claim races, automatic schedule budget races and distinct Stripe webhook event replay races.
+Full GitHub Actions run 52972553836 (https://github.com/jintu2027/airphone/actions/runs/52972553836) passed all six jobs on commit 00731fe99e35a1f07c7425ada6949f538fc384bb: PHP syntax/unit checks, backup and restore helper safety tests, Laravel feature tests and production image build, Vue typecheck/build, Pilot container build, Docker Compose validation, scheduler registration, MySQL 8.4 feature tests and multi-process concurrency acceptance. This confirms CI behavior only; it does not replace a real staging restore drill or production acceptance.
 
 Telegram slash-command throttling is configured at 10 commands per minute by default per Bot/chat/user; callback claims remain excluded to preserve fairness. Tenant suspension/restoration and configurable quotas are audited; suspended tenants cannot create new packets, bind new groups or create/resume automatic schedules, while existing claims and owner refunds remain available. Existing automatic schedules are skipped during suspension and continue after restoration.
 
