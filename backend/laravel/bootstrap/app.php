@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(prepend: [AuthenticateAdminCookie::class]);
+        $middleware->prependToPriorityList(\Illuminate\Auth\Middleware\Authenticate::class, AuthenticateAdminCookie::class);
         $middleware->alias([
             'permission' => RequireTenantPermission::class,
             'admin.origin' => RequireAdminOrigin::class,
