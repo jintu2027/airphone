@@ -124,7 +124,7 @@ final class AdminUserController extends Controller
 
             if (!$request->boolean('is_active')) {
                 DB::table('personal_access_tokens')
-                    ->where('tokenable_type', 'App\\\\Models\\\\AdminUser')
+                    ->where('tokenable_type', 'App\\Models\\AdminUser')
                     ->where('tokenable_id', $adminId)
                     ->delete();
             }
