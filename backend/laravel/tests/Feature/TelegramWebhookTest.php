@@ -29,6 +29,31 @@ class TelegramWebhookTest extends TestCase
             'created_at' => now(),
         ]);
 
+        $planId = DB::table('service_plans')->insertGetId([
+            'code' => 'webhook-payg',
+            'name' => 'Webhook PAYG',
+            'currency' => 'USD',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('tenant_service_wallets')->insert([
+            'tenant_id' => $tenantId,
+            'currency' => 'USD',
+            'balance' => '1.0000',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('tenant_subscriptions')->insert([
+            'tenant_id' => $tenantId,
+            'plan_id' => $planId,
+            'status' => 'active',
+            'starts_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $headerSecret)
             ->postJson('/api/telegram/webhook/'.$pathSecret, [
                 'update_id' => 987654,
@@ -50,6 +75,12 @@ class TelegramWebhookTest extends TestCase
             'bot_id' => $botId,
             'method' => 'sendMessage',
             'status' => 'pending',
+        ]);
+        $this->assertDatabaseHas('service_usage_events', [
+            'tenant_id' => $tenantId,
+            'meter_code' => 'telegram_update',
+            'idempotency_key' => 'telegram-update:'.$botId.':987654',
+            'status' => 'unpriced',
         ]);
     }
 
