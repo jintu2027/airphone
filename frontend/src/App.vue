@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 
@@ -7,12 +7,17 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const collapsed = ref(false)
-const menu = [
-  { path: '/dashboard', label: '总览', icon: 'DataLine' },
-  { path: '/tenants', label: '租户管理', icon: 'OfficeBuilding' },
-  { path: '/bots', label: 'Telegram Bot', icon: 'ChatDotRound' },
-  { path: '/security', label: '账户安全', icon: 'Lock' },
+const allMenu = [
+  { path: '/dashboard', label: '总览', icon: 'DataLine', permission: 'dashboard.view' },
+  { path: '/tenants', label: '租户管理', icon: 'OfficeBuilding', permission: 'tenants.view' },
+  { path: '/bots', label: 'Telegram Bot', icon: 'ChatDotRound', permission: 'bots.view' },
+  { path: '/security', label: '账户安全', icon: 'Lock', permission: '' },
 ]
+const menu = computed(() => allMenu.filter((item) => {
+  if (item.permission === '') return true
+  if (auth.user?.is_super_admin) return true
+  return Boolean(auth.user?.permissions.includes(item.permission))
+}))
 
 onMounted(async () => {
   if (auth.isAuthenticated && !auth.user) {
