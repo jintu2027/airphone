@@ -218,7 +218,9 @@ final class LedgerAdjustmentService
 
     public function recordAuditEvent(?int $tenantId, ?int $adminId, string $action, string $subjectType, string $subjectId, array $details): void
     {
-        $this->appendAudit($tenantId, $adminId, $action, $subjectType, $subjectId, $details);
+        DB::transaction(function () use ($tenantId, $adminId, $action, $subjectType, $subjectId, $details): void {
+            $this->appendAudit($tenantId, $adminId, $action, $subjectType, $subjectId, $details);
+        }, 3);
     }
 
     public function verifyAuditChain(): array
