@@ -65,7 +65,9 @@ final class TelegramBot {
             $chatId=(string)($m['chat']['id'] ?? '');
             $userId=(string)($m['from']['id'] ?? '');
             $text=trim((string)($m['text'] ?? ''));
-            if ($chatId==='' || $userId==='' || $text==='') return;
+            if ($chatId==='' || $userId==='') return;
+            $this->rememberGroupMember($chatId, $m['from'] ?? [], $updateId);
+            if ($text==='') return;
 
             if (preg_match('/^\\/bind(?:@\\w+)?$/i',$text)) {
                 $type=(string)($m['chat']['type'] ?? '');
@@ -125,6 +127,9 @@ final class TelegramBot {
             $data=(string)($c['data'] ?? '');
             $chatId=(string)($c['message']['chat']['id'] ?? '');
             $userId=(string)($c['from']['id'] ?? '');
+            if ($chatId!=='' && $userId!=='') {
+                $this->rememberGroupMember($chatId, $c['from'] ?? [], $updateId);
+            }
             if (preg_match('/^claim:([0-9]+)$/',$data,$m) && $chatId!=='' && $userId!=='' && $this->groupBound($chatId)) {
                 try {
                     $amount=$this->redPackets->claim((int)$this->bot['tenant_id'],(int)$m[1],$chatId,$userId);
@@ -135,6 +140,28 @@ final class TelegramBot {
                 }
             }
         }
+    }
+
+
+    private function rememberGroupMember(string $chatId, array $from, int $updateId): void {
+        $userId=(string)($from['id'] ?? '');
+        if ($userId==='' || ($from['is_bot'] ?? false)) return;
+
+        $q=$this->db->prepare("SELECT id FROM telegram_groups WHERE tenant_id=? AND bot_id=? AND chat_id=? AND status='active' LIMIT 1");
+        $q->execute([(int)$this->bot['tenant_id'],(int)$this->bot['id'],$chatId]);
+        $group=$q->fetch();
+        if (!$group) return;
+
+        $username=isset($from['username']) ? substr((string)$from['username'],0,64) : null;
+        $firstName=isset($from['first_name']) ? substr((string)$from['first_name'],0,255) : null;
+        $lastName=isset($from['last_name']) ? substr((string)$from['last_name'],0,255) : null;
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $sql="INSERT INTO telegram_group_members (tenant_id,group_id,chat_id,telegram_user_id,username,first_name,last_name,is_bot,first_seen_at,last_seen_at,last_update_id) VALUES (?,?,?,?,?,?,?,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?) ON CONFLICT(tenant_id,chat_id,telegram_user_id) DO UPDATE SET group_id=excluded.group_id,username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,last_seen_at=CURRENT_TIMESTAMP,last_update_id=excluded.last_update_id";
+        } else {
+            $sql="INSERT INTO telegram_group_members (tenant_id,group_id,chat_id,telegram_user_id,username,first_name,last_name,is_bot,first_seen_at,last_seen_at,last_update_id) VALUES (?,?,?,?,?,?,?,0,UTC_TIMESTAMP(),UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE group_id=VALUES(group_id),username=VALUES(username),first_name=VALUES(first_name),last_name=VALUES(last_name),last_seen_at=UTC_TIMESTAMP(),last_update_id=VALUES(last_update_id)";
+        }
+        $q=$this->db->prepare($sql);
+        $q->execute([(int)$this->bot['tenant_id'],(int)$group['id'],$chatId,$userId,$username,$firstName,$lastName,$updateId]);
     }
 
     private function groupBound(string $chatId): bool {
