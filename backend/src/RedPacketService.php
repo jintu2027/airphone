@@ -59,7 +59,12 @@ final class RedPacketService {
         try {
             $q=$this->db->prepare('SELECT *, (expires_at<=UTC_TIMESTAMP()) AS is_expired FROM red_packets WHERE id=? AND tenant_id=? AND chat_id=? FOR UPDATE');
             $q->execute([$packetId,$tenantId,$chatId]); $p=$q->fetch();
-            if (!$p || $p['status']!=='active' || (int)$p['remaining_count']<1) throw new RuntimeException('红包已结束');
+            if (!$p) throw new RuntimeException('红包不存在');
+            $q=$this->db->prepare('SELECT amount FROM red_packet_claims WHERE red_packet_id=? AND telegram_user_id=? LIMIT 1');
+            $q->execute([$packetId,$claimerId]);
+            $existingClaim=$q->fetch();
+            if ($existingClaim) { $this->db->commit(); return (string)$existingClaim['amount']; }
+            if ($p['status']!=='active' || (int)$p['remaining_count']<1) throw new RuntimeException('红包已结束');
             if ((int)$p['is_expired'] === 1) {
                 $this->refundPacket($p);
                 $this->db->commit();
@@ -79,8 +84,15 @@ final class RedPacketService {
             $q->execute([$packetId,$tenantId,$claimerId,$this->decimal($amount)]);
             $newRemaining=$remaining-$amount; $newCount=$left-1;
             $status=$newCount===0?'completed':'active';
-            $q=$this->db->prepare('UPDATE red_packets SET remaining_amount=?,remaining_count=?,status=?,updated_at=UTC_TIMESTAMP() WHERE id=?');
-            $q->execute([$this->decimal($newRemaining),$newCount,$status,$packetId]);
+            $candidateId=null; $candidateAmount=null;
+            if ($newCount===0) {
+                $q=$this->db->prepare('SELECT telegram_user_id,amount FROM red_packet_claims WHERE red_packet_id=? ORDER BY amount ASC,claimed_at ASC,id ASC LIMIT 1');
+                $q->execute([$packetId]);
+                $candidate=$q->fetch();
+                if ($candidate) { $candidateId=(string)$candidate['telegram_user_id']; $candidateAmount=(string)$candidate['amount']; }
+            }
+            $q=$this->db->prepare('UPDATE red_packets SET remaining_amount=?,remaining_count=?,status=?,next_round_candidate_telegram_user_id=?,next_round_candidate_amount=?,updated_at=UTC_TIMESTAMP() WHERE id=?');
+            $q->execute([$this->decimal($newRemaining),$newCount,$status,$candidateId,$candidateAmount,$packetId]);
             $q=$this->db->prepare('UPDATE user_wallets SET frozen=frozen-?,updated_at=UTC_TIMESTAMP() WHERE id=?');
             $q->execute([$this->decimal($amount),$owner['id']]);
             $q=$this->db->prepare('UPDATE user_wallets SET available=available+?,updated_at=UTC_TIMESTAMP() WHERE id=?');
