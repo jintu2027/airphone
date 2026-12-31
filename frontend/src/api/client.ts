@@ -16,7 +16,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
-    const status = (error as { response?: { status?: number } }).response?.status
+    const response = (error as { response?: { status?: number; data?: { code?: string } } }).response
+    const status = response?.status
+    if (status === 403 && response?.data?.code === 'MFA_ENROLLMENT_REQUIRED' && typeof window !== 'undefined') {
+      if (window.location.pathname !== '/security') window.location.assign('/security')
+    }
     if (status === 401 && typeof window !== 'undefined') {
       localStorage.removeItem('airphone_admin_session')
       sessionStorage.removeItem('airphone_admin_tenant')
