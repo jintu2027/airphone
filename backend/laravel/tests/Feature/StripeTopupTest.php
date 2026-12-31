@@ -1,0 +1,152 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AdminUser;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class StripeTopupTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_tenant_topup_creates_idempotent_stripe_checkout_without_crediting_before_payment(): void
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Stripe Checkout Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        DB::table('tenant_service_wallets')->insert([
+            'tenant_id' => $tenantId,
+            'currency' => 'USD',
+            'balance' => '0.0000',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $adminId = DB::table('admin_users')->insertGetId([
+            'name' => 'Platform Admin',
+            'email' => 'stripe-checkout-admin@example.test',
+            'password' => Hash::make('a-long-test-password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+            'mfa_enabled' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Sanctum::actingAs(AdminUser::query()->findOrFail($adminId));
+        config([
+            'stripe.secret_key' => 'sk_test_example',
+            'stripe.success_url' => 'https://example.test/billing?payment=success',
+            'stripe.cancel_url' => 'https://example.test/billing?payment=cancelled',
+        ]);
+        Http::fake([
+            'https://api.stripe.com/v1/checkout/sessions' => Http::response([
+                'id' => 'cs_test_1001',
+                'url' => 'https://checkout.stripe.com/c/pay/cs_test_1001',
+            ], 200),
+        ]);
+
+        $headers = ['Idempotency-Key' => 'topup-checkout-1001'];
+        $payload = ['tenant_id' => $tenantId, 'amount' => '20.00'];
+        $first = $this->postJson('/api/admin/billing/topups', $payload, $headers)
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.checkout_url', 'https://checkout.stripe.com/c/pay/cs_test_1001');
+
+        $this->postJson('/api/admin/billing/topups', $payload, $headers)
+            ->assertCreated()
+            ->assertJsonPath('data.reused', true);
+
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('payment_orders', [
+            'tenant_id' => $tenantId,
+            'order_number' => $first->json('data.order_number'),
+            'status' => 'pending',
+            'provider_reference' => 'cs_test_1001',
+        ]);
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('tenant_id', $tenantId)->value('balance'), '0.0000', 4));
+        $this->assertDatabaseCount('tenant_service_ledger_entries', 0);
+    }
+
+    public function test_signed_stripe_webhook_credits_once_and_duplicate_event_is_idempotent(): void
+    {
+        $tenantId = DB::table('tenants')->insertGetId([
+            'name' => 'Stripe Webhook Tenant',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+        DB::table('tenant_service_wallets')->insert([
+            'tenant_id' => $tenantId,
+            'currency' => 'USD',
+            'balance' => '0.0000',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orderNumber = '01JGF000000000000000000001';
+        $orderId = DB::table('payment_orders')->insertGetId([
+            'tenant_id' => $tenantId,
+            'order_number' => $orderNumber,
+            'amount' => '15.00',
+            'currency' => 'USD',
+            'provider' => 'stripe',
+            'provider_reference' => 'cs_test_2001',
+            'status' => 'pending',
+            'idempotency_key' => 'topup-webhook-2001',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        config(['stripe.webhook_secret' => 'whsec_test_secret']);
+
+        $payload = json_encode([
+            'id' => 'evt_test_2001',
+            'type' => 'checkout.session.completed',
+            'data' => ['object' => [
+                'id' => 'cs_test_2001',
+                'mode' => 'payment',
+                'payment_status' => 'paid',
+                'currency' => 'usd',
+                'amount_total' => 1500,
+                'client_reference_id' => $orderNumber,
+                'metadata' => [
+                    'payment_order_id' => (string) $orderId,
+                    'tenant_id' => (string) $tenantId,
+                    'order_number' => $orderNumber,
+                ],
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $timestamp = time();
+        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, 'whsec_test_secret');
+        $headers = [
+            'HTTP_STRIPE_SIGNATURE' => 't='.$timestamp.',v1='.$signature,
+            'CONTENT_TYPE' => 'application/json',
+        ];
+
+        $this->call('POST', '/api/payments/stripe/webhook', [], [], [], $headers, $payload)
+            ->assertOk()
+            ->assertJsonPath('received', true);
+        $this->call('POST', '/api/payments/stripe/webhook', [], [], [], $headers, $payload)
+            ->assertOk();
+
+        $this->assertSame(0, bccomp((string) DB::table('tenant_service_wallets')->where('tenant_id', $tenantId)->value('balance'), '15.0000', 4));
+        $this->assertDatabaseHas('payment_orders', ['id' => $orderId, 'status' => 'paid']);
+        $this->assertDatabaseHas('payment_webhook_events', ['provider_event_id' => 'evt_test_2001', 'status' => 'processed']);
+        $this->assertDatabaseCount('tenant_service_ledger_entries', 1);
+    }
+
+    public function test_stripe_webhook_rejects_an_invalid_signature(): void
+    {
+        config(['stripe.webhook_secret' => 'whsec_test_secret']);
+        $this->call('POST', '/api/payments/stripe/webhook', [], [], [], [
+            'HTTP_STRIPE_SIGNATURE' => 't='.time().',v1=invalid',
+            'CONTENT_TYPE' => 'application/json',
+        ], '{"id":"evt_invalid","type":"checkout.session.completed"}')
+            ->assertBadRequest();
+    }
+}
