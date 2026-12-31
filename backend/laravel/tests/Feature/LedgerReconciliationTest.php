@@ -97,6 +97,6 @@ class LedgerReconciliationTest extends TestCase
         $this->getJson('/api/admin/operations/reconciliation?limit=50')
             ->assertOk()
             ->assertJsonPath('data.status', 'clean')
-            ->assertJsonPath('data.limit_per_check', 50);
+            ->assertJsonPath('data.batch_size', 50);
     }
 }
