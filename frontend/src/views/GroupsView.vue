@@ -16,6 +16,8 @@ interface GroupRow {
   bot_username: string
   wallet_users: number
   observed_members: number
+  active_members: number
+  bot_member_status: string
 }
 
 const auth = useAuthStore()
@@ -96,7 +98,15 @@ onMounted(loadGroups)
       <el-table-column label="绑定 Bot" min-width="150">
         <template #default="{ row }">{{ '@' + row.bot_username }}</template>
       </el-table-column>
-      <el-table-column prop="observed_members" label="观察到的成员" width="130" />
+      <el-table-column prop="active_members" label="当前在群成员" width="130" />
+      <el-table-column prop="observed_members" label="历史观察用户" width="130" />
+      <el-table-column label="Bot 群内状态" width="130">
+        <template #default="{ row }">
+          <el-tag :type="['left', 'kicked'].includes(row.bot_member_status) ? 'danger' : row.bot_member_status === 'unknown' ? 'info' : 'success'">
+            {{ row.bot_member_status || 'unknown' }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="wallet_users" label="有钱包用户" width="110" />
       <el-table-column label="状态" width="110">
         <template #default="{ row }">
